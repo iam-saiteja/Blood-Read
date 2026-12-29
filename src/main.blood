@@ -38,6 +38,9 @@ pub fn parse_bytes(data: [u8], source: str) -> Document fails { ReadError } {
     if has_ext_ci(source, ".xlsx") {
         return parse_xlsx(data, source)?
     }
+    if has_ext_ci(source, ".epub") {
+        return parse_epub(data, source)?
+    }
     if has_ext_ci(source, ".pdf") || is_pdf_magic(data) {
         return parse_pdf(data, source)?
     }
@@ -52,6 +55,9 @@ pub fn parse_bytes(data: [u8], source: str) -> Document fails { ReadError } {
         if zip_find(data, entries, "ppt/presentation.xml").is_some() {
             return parse_pptx(data, source)?
         }
+        if zip_find(data, entries, "META-INF/container.xml").is_some() {
+            return parse_epub(data, source)?
+        }
     }
     // Fallback heuristic for HTML passed without extension.
     if data.len() >= 5 && (bytes_eq_ascii_ci(data[0..5], "<html") || bytes_eq_ascii_ci(data[0..5], "<!doc")) {
@@ -63,7 +69,7 @@ pub fn parse_bytes(data: [u8], source: str) -> Document fails { ReadError } {
 pub fn main() -> u8 needs { std.sys.Host } {
     let args = std.os.args()
     if args.len() == 0 {
-        std.sys.Stdio.eprintln("usage: bloodread <file> [--json] [--out <path>]\n       bloodread --version\n")
+        std.sys.Stdio.eprintln("usage: bloodread <file> [--json] [--out <path>]\n       bloodread --mcp\n       bloodread --version\n")
         return 2
     }
     let input_path: str = ""
@@ -72,7 +78,9 @@ pub fn main() -> u8 needs { std.sys.Host } {
     let i: u64 = 0
     while i < args.len() {
         let a = args[i]
-        if a == "--version" || a == "-v" {
+        if a == "--mcp" || a == "mcp" {
+            return run_mcp_stdio()
+        } else if a == "--version" || a == "-v" {
             std.sys.Stdio.write_out("bloodread $VERSION\n") catch {
                 _ => {
                     std.sys.Stdio.eprintln("bloodread: write failed\n")

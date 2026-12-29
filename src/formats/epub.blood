@@ -1,0 +1,137 @@
+namespace bloodread
+
+// Pure-Blood EPUB reader: container.xml -> OPF manifest & spine -> chapter HTML in reading order.
+// Reuses a single InflateScratch + Vec<u8> across all entries (bounded RAM).
+
+fn dirname_zip(path: [u8]) -> [u8] {
+    let i: u64 = path.len()
+    while i > 0 {
+        i -= 1
+        if path[i] == '/' {
+            return path[0..(i + 1)]
+        }
+    }
+    path[0..0]
+}
+
+fn join_zip_path(dir: [u8], rel: [u8]) -> str {
+    let out = std.bytes.Bytes.new()
+    // Handle leading "../" segments cleanly without allocating intermediate Vecs.
+    let d_end: u64 = dir.len()
+    let r_start: u64 = 0
+    while r_start + 3 <= rel.len() && rel[r_start] == '.' && rel[r_start + 1] == '.' && rel[r_start + 2] == '/' {
+        r_start += 3
+        if d_end > 0 && dir[d_end - 1] == '/' {
+            d_end -= 1
+        }
+        while d_end > 0 && dir[d_end - 1] != '/' {
+            d_end -= 1
+        }
+    }
+    if r_start + 2 <= rel.len() && rel[r_start] == '.' && rel[r_start + 1] == '/' {
+        r_start += 2
+    }
+    out.push_bytes(dir[0..d_end])
+    out.push_bytes(rel[r_start..rel.len()])
+    out.into_str_lossy()
+}
+
+fn find_opf_path(xml: [u8]) -> Option<str> {
+    let cur = xml_cursor_new()
+    loop {
+        let tok = xml_next(xml, mut cur)
+        if tok.kind == .Done {
+            return .None
+        }
+        if tok.kind == .StartTag || tok.kind == .EmptyTag {
+            let lname = local_name(xml[tok.name_start..tok.name_end])
+            if bytes_eq_ascii_ci(lname, "rootfile") {
+                if xml_attr(xml, tok, "full-path") is .Some((vs, ve)) {
+                    let b = std.bytes.Bytes.new()
+                    push_xml_unescaped(mut b, xml[vs..ve])
+                    return .Some(b.into_str_lossy())
+                }
+            }
+        }
+    }
+}
+
+fn parse_opf_spine(xml: [u8], opf_dir: [u8]) -> Vec<str> {
+    let manifest: Map<str, str> = Map.new()
+    let spine: Vec<str> = []
+    let cur = xml_cursor_new()
+    loop {
+        let tok = xml_next(xml, mut cur)
+        if tok.kind == .Done {
+            break
+        }
+        if tok.kind == .StartTag || tok.kind == .EmptyTag {
+            let lname = local_name(xml[tok.name_start..tok.name_end])
+            if bytes_eq_ascii_ci(lname, "item") {
+                if xml_attr(xml, tok, "id") is .Some((ids, ide)) {
+                    if xml_attr(xml, tok, "href") is .Some((hs, he)) {
+                        let id_b = std.bytes.Bytes.new()
+                        id_b.push_bytes(xml[ids..ide])
+                        let href_b = std.bytes.Bytes.new()
+                        push_xml_unescaped(mut href_b, xml[hs..he])
+                        let full = join_zip_path(opf_dir, href_b.view_of())
+                        manifest.insert(id_b.into_str_lossy(), move full)
+                    }
+                }
+            } else if bytes_eq_ascii_ci(lname, "itemref") {
+                if xml_attr(xml, tok, "idref") is .Some((rs, re)) {
+                    let rb = std.bytes.Bytes.new()
+                    rb.push_bytes(xml[rs..re])
+                    let key = rb.into_str_lossy()
+                    if manifest.lookup(key) is .Some(href) {
+                        spine.push(move href)
+                    }
+                }
+            }
+        }
+    }
+    spine
+}
+
+pub fn parse_epub(data: [u8], source: str) -> Document fails { ReadError } {
+    let entries = zip_index(data)?
+    let scratch = std.compress.deflate.InflateScratch.new()
+    let raw: Vec<u8> = []
+    let .Some(cont_idx) = zip_find(data, entries, "META-INF/container.xml") else {
+        fail .InvalidArchive
+    }
+    zip_extract_into(data, entries[cont_idx], mut scratch, mut raw)?
+    let .Some(opf_path) = find_opf_path(raw) else {
+        fail .InvalidArchive
+    }
+    let opf_bytes: [u8] = opf_path
+    let .Some(opf_idx) = zip_find(data, entries, opf_bytes) else {
+        fail .InvalidArchive
+    }
+    zip_extract_into(data, entries[opf_idx], mut scratch, mut raw)?
+    let opf_dir = dirname_zip(opf_bytes)
+    let chapters = parse_opf_spine(raw, opf_dir)
+
+    let pages: Vec<Page> = Vec.with_capacity<Page>(chapters.len())
+    let page_num: u64 = 1
+    for i in 0..chapters.len() {
+        let ch_bytes: [u8] = chapters[i]
+        if zip_find(data, entries, ch_bytes) is .Some(cidx) {
+            zip_extract_into(data, entries[cidx], mut scratch, mut raw)?
+            let ch_doc = parse_html(raw, chapters[i])
+            if ch_doc.pages.len() > 0 {
+                let p = ch_doc.pages[0]
+                if !p.blocks.is_empty() {
+                    pages.push(Page {
+                        index: page_num,
+                        confidence: 100,
+                        blocks: p.blocks.clone(),
+                        flags: [],
+                    })
+                    page_num += 1
+                }
+            }
+        }
+    }
+    Document { source: source.clone(), format: "epub", pages: move pages }
+}

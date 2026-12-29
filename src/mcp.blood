@@ -1,0 +1,211 @@
+namespace bloodread
+
+// Minimal stdio MCP (Model Context Protocol) JSON-RPC 2.0 server.
+// Uses std.json.Cursor for zero-overhead request decoding.
+// Pure line handler `mcp_handle_line` enables deterministic tests with MemFs.
+
+fn mcp_json_id(line: [u8]) -> str {
+    let c = std.json.Cursor.new(line)
+    let id_c = c.field("id") catch {
+        _ => return "null",
+    }
+    let id_u64 = id_c.as_u64() catch { _ => 18446744073709551615 }
+    if id_u64 != 18446744073709551615 {
+        return std.text.show(id_u64)
+    }
+    let s = id_c.as_str() catch {
+        _ => return "null",
+    }
+    let b = std.bytes.Bytes.new()
+    push_json_str(mut b, s)
+    b.into_str_lossy()
+}
+
+fn mcp_ok(id_json: str, result_json: str) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"jsonrpc\":\"2.0\",\"id\":")
+    out.push_str(id_json)
+    out.push_str(",\"result\":")
+    out.push_str(result_json)
+    out.push_str("}\n")
+    out.into_str_lossy()
+}
+
+fn mcp_err(id_json: str, code: i64, msg: str) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"jsonrpc\":\"2.0\",\"id\":")
+    out.push_str(id_json)
+    out.push_str(",\"error\":{\"code\":")
+    out.push_i64(code)
+    out.push_str(",\"message\":")
+    push_json_str(mut out, msg)
+    out.push_str("}}\n")
+    out.into_str_lossy()
+}
+
+fn mcp_tool_text(id_json: str, text: str, is_error: bool) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"content\":[{\"type\":\"text\",\"text\":")
+    push_json_str(mut out, text)
+    out.push_str("}],\"isError\":")
+    out.push_str(if is_error { "true" } else { "false" })
+    out.push_byte('}')
+    mcp_ok(id_json, out.into_str_lossy())
+}
+
+fn mcp_tools_list() -> str {
+    """
+{"tools":[{"name":"read_doc","description":"Convert PDF, DOCX, PPTX, XLSX, EPUB, HTML, CSV, or TSV to Markdown or JSON AST.","inputSchema":{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string","enum":["markdown","json"]}},"required":["path"]}},{"name":"inspect_doc","description":"Return document format, page count, and per-page confidence/flags without dumping full text.","inputSchema":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}},{"name":"read_page","description":"Extract one 1-indexed page as Markdown or JSON AST.","inputSchema":{"type":"object","properties":{"path":{"type":"string"},"page":{"type":"integer","minimum":1},"format":{"type":"string","enum":["markdown","json"]}},"required":["path","page"]}}]}
+"""
+}
+
+fn inspect_summary_json(doc: Document) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"source\":")
+    push_json_str(mut out, doc.source)
+    out.push_str(",\"format\":")
+    push_json_str(mut out, doc.format)
+    out.push_str(",\"page_count\":")
+    out.push_u64(doc.pages.len())
+    out.push_str(",\"pages\":[")
+    for p in 0..doc.pages.len() {
+        if p > 0 { out.push_byte(',') }
+        let pg = doc.pages[p]
+        out.push_str("{\"index\":")
+        out.push_u64(pg.index)
+        out.push_str(",\"confidence\":")
+        out.push_u64(pg.confidence.to_u64())
+        out.push_str(",\"block_count\":")
+        out.push_u64(pg.blocks.len())
+        out.push_str(",\"flags\":[")
+        for f in 0..pg.flags.len() {
+            if f > 0 { out.push_byte(',') }
+            push_json_str(mut out, pg.flags[f])
+        }
+        out.push_str("]}")
+    }
+    out.push_str("]}")
+    out.into_str_lossy()
+}
+
+pub fn mcp_handle_line(line: [u8]) -> Option<str> needs { std.sys.Fs } {
+    if line.len() == 0 {
+        return .None
+    }
+    let id_json = mcp_json_id(line)
+    let cur = std.json.Cursor.new(line)
+    let method = cur.field("method") catch {
+        _ => return .Some(mcp_err(id_json, -32700, "invalid JSON-RPC request")),
+    }
+    let mname = method.as_str() catch {
+        _ => return .Some(mcp_err(id_json, -32600, "missing method")),
+    }
+    if mname == "initialize" {
+        return .Some(mcp_ok(id_json, "{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"bloodread\",\"version\":\"$VERSION\"}}"))
+    }
+    if mname == "notifications/initialized" {
+        return .None
+    }
+    if mname == "ping" {
+        return .Some(mcp_ok(id_json, "{}"))
+    }
+    if mname == "tools/list" {
+        return .Some(mcp_ok(id_json, mcp_tools_list().trim()))
+    }
+    if mname == "tools/call" {
+        let params = cur.field("params") catch {
+            _ => return .Some(mcp_err(id_json, -32602, "missing params")),
+        }
+        let tname = params.field("name") catch {
+            _ => return .Some(mcp_err(id_json, -32602, "missing tool name")),
+        }
+        let tool = tname.as_str() catch {
+            _ => return .Some(mcp_err(id_json, -32602, "invalid tool name")),
+        }
+        let args = params.field("arguments") catch {
+            _ => return .Some(mcp_err(id_json, -32602, "missing arguments")),
+        }
+        let p_c = args.field("path") catch {
+            _ => return .Some(mcp_err(id_json, -32602, "missing path")),
+        }
+        let path = p_c.as_str() catch {
+            _ => return .Some(mcp_err(id_json, -32602, "invalid path")),
+        }
+        let as_json: bool = false
+        let fmt_c = args.field("format") catch { _ => args }
+        let fmt_s = fmt_c.as_str() catch { _ => "" }
+        if fmt_s == "json" {
+            as_json = true
+        }
+        let raw = std.sys.Fs.read(path) catch {
+            _ => return .Some(mcp_tool_text(id_json, "failed to read file: $path", true)),
+        }
+        let doc = parse_bytes(raw, path) catch {
+            _ => return .Some(mcp_tool_text(id_json, "failed to parse document: $path", true)),
+        }
+        if tool == "inspect_doc" {
+            return .Some(mcp_tool_text(id_json, inspect_summary_json(doc), false))
+        }
+        if tool == "read_doc" {
+            let text = if as_json { to_json(doc) } else { to_markdown(doc) }
+            return .Some(mcp_tool_text(id_json, text, false))
+        }
+        if tool == "read_page" {
+            let pg_c = args.field("page") catch {
+                _ => return .Some(mcp_err(id_json, -32602, "missing page number")),
+            }
+            let pg_num = pg_c.as_u64() catch {
+                _ => return .Some(mcp_err(id_json, -32602, "invalid page number")),
+            }
+            let found: Vec<Page> = []
+            for i in 0..doc.pages.len() {
+                if doc.pages[i].index == pg_num {
+                    let pg = doc.pages[i]
+                    found.push(Page { index: pg.index, confidence: pg.confidence, blocks: pg.blocks.clone(), flags: pg.flags.clone() })
+                    break
+                }
+            }
+            if found.is_empty() {
+                return .Some(mcp_tool_text(id_json, "page $pg_num not found", true))
+            }
+            let sub = Document { source: doc.source.clone(), format: doc.format.clone(), pages: move found }
+            let text = if as_json { to_json(sub) } else { to_markdown(sub) }
+            return .Some(mcp_tool_text(id_json, text, false))
+        }
+        return .Some(mcp_err(id_json, -32601, "unknown tool: $tool"))
+    }
+    .Some(mcp_err(id_json, -32601, "method not found: $mname"))
+}
+
+pub fn run_mcp_stdio() -> u8 needs { std.sys.Stdio, std.sys.Fs } {
+    let acc = std.bytes.Bytes.new()
+    let chunk = std.bytes.Bytes.new()
+    loop {
+        chunk.clear()
+        let n = std.sys.Stdio.read_in(mut chunk) catch {
+            _ => return 1,
+        }
+        if n == 0 {
+            break
+        }
+        acc.push_bytes(chunk.view_of())
+        // Process all complete newline-delimited JSON-RPC messages.
+        loop {
+            let view = acc.view_of()
+            let nl: Option<u64> = for i in 0..view.len() {
+                if view[i] == '\n' { break .Some(i) }
+            } else { .None }
+            let .Some(pos) = nl else { break }
+            let line_end = if pos > 0 && view[pos - 1] == '\r' { pos - 1 } else { pos }
+            if line_end > 0 {
+                if mcp_handle_line(view[0..line_end]) is .Some(resp) {
+                    std.sys.Stdio.write_out(resp) catch {
+                        _ => return 1,
+                    }
+                }
+            }
+            acc.consume(pos + 1)
+        }
+    }
+    0
+}

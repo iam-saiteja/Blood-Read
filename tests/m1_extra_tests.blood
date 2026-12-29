@@ -1,0 +1,80 @@
+namespace bloodread
+
+test "epub follows opf spine order" {
+    let container = "<container><rootfiles><rootfile full-path=\"OEBPS/content.opf\"/></rootfiles></container>"
+    let opf = """
+<package><manifest><item id="c1" href="ch1.xhtml"/><item id="c2" href="ch2.xhtml"/></manifest><spine><itemref idref="c2"/><itemref idref="c1"/></spine></package>
+"""
+    let ch1 = "<html><body><h1>Chapter One</h1><p>First text.</p></body></html>"
+    let ch2 = "<html><body><h1>Chapter Two</h1><p>Second text.</p></body></html>"
+    let archive = build_zip([
+        TestFile { name: "META-INF/container.xml", body: container, compress: false },
+        TestFile { name: "OEBPS/content.opf", body: opf, compress: true },
+        TestFile { name: "OEBPS/ch1.xhtml", body: ch1, compress: true },
+        TestFile { name: "OEBPS/ch2.xhtml", body: ch2, compress: true },
+    ])
+    let doc = parse_bytes(archive, "book.epub")?
+    assert doc.pages.len() == 2
+    let md = to_markdown(doc)
+    let p2 = md.find("Chapter Two")?
+    let p1 = md.find("Chapter One")?
+    assert p2 < p1
+}
+
+test "xlsx emits workbook sheet names and boolean cells" {
+    let wb = "<workbook><sheets><sheet name=\"Summary\" sheetId=\"1\"/><sheet name=\"Raw\" sheetId=\"2\"/></sheets></workbook>"
+    let s1 = "<worksheet><sheetData><row><c r=\"A1\" t=\"b\"><v>1</v></c><c r=\"B1\" t=\"b\"><v>0</v></c></row></sheetData></worksheet>"
+    let archive = build_zip([
+        TestFile { name: "xl/workbook.xml", body: wb, compress: true },
+        TestFile { name: "xl/worksheets/sheet1.xml", body: s1, compress: true },
+    ])
+    let doc = parse_bytes(archive, "named.xlsx")?
+    let md = to_markdown(doc)
+    assert md.contains("## Summary\n")
+    assert md.contains("| TRUE | FALSE |\n")
+}
+
+test "pptx includes speaker notes" {
+    let slide = "<p:sld><p:txBody><a:p><a:r><a:t>Title</a:t></a:r></a:p></p:txBody></p:sld>"
+    let notes = "<p:notes><p:txBody><a:p><a:r><a:t>Remember to mention latency.</a:t></a:r></a:p><a:p><a:r><a:t>1</a:t></a:r></a:p></p:txBody></p:notes>"
+    let archive = build_zip([
+        TestFile { name: "ppt/slides/slide1.xml", body: slide, compress: true },
+        TestFile { name: "ppt/notesSlides/notesSlide1.xml", body: notes, compress: true },
+    ])
+    let doc = parse_bytes(archive, "notes.pptx")?
+    let md = to_markdown(doc)
+    assert md.contains("## Title\n")
+    assert md.contains("> Notes: Remember to mention latency.\n")
+}
+
+test "docx pads gridSpan merged cells" {
+    let xml = """
+<w:document><w:body><w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>Span</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>End</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>B</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>C</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>
+"""
+    let archive = build_zip([TestFile { name: "word/document.xml", body: xml, compress: true }])
+    let doc = parse_bytes(archive, "merged.docx")?
+    let md = to_markdown(doc)
+    assert md.contains("| Span |  | End |\n")
+    assert md.contains("| A | B | C |\n")
+}
+
+test "mcp server handles initialize list and tool calls via MemFs" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("demo.csv", "k,v\na,1\nb,2\n")?
+        let init_r = mcp_handle_line("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}") ?? ""
+        assert init_r.contains("\"protocolVersion\"")
+        assert init_r.contains("\"bloodread\"")
+        let notif_r = mcp_handle_line("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}")
+        assert notif_r.is_none()
+        let list_r = mcp_handle_line("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}") ?? ""
+        assert list_r.contains("read_doc")
+        assert list_r.contains("inspect_doc")
+        assert list_r.contains("read_page")
+        let call_r = mcp_handle_line("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"read_doc\",\"arguments\":{\"path\":\"demo.csv\"}}}") ?? ""
+        assert call_r.contains("| k | v |")
+        let insp_r = mcp_handle_line("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"inspect_doc\",\"arguments\":{\"path\":\"demo.csv\"}}}") ?? ""
+        assert insp_r.contains("\\\"page_count\\\":1")
+        let bad_r = mcp_handle_line("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\",\"arguments\":{\"path\":\"demo.csv\"}}}") ?? ""
+        assert bad_r.contains("-32601")
+    }
+}
