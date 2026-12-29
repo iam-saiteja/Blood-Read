@@ -247,10 +247,11 @@ pub fn interpret_content_stream(
     let name_buf = std.bytes.Bytes.new()
     name_buf.reserve(32)
     let tj_items: Vec<PdfSpan> = Vec.with_capacity<PdfSpan>(64)
-    let path: Vec<PathPt> = Vec.with_capacity<PathPt>(64)
+    let path: Vec<PathPt> = Vec.with_capacity<PathPt>(32)
     let df = default_font()
-    out.spans.reserve(stream.len() / 32 + 32)
-    out.rules.reserve(64)
+    // Right-size span reservation (large vector streams contain mostly path ops, not text).
+    out.spans.reserve(stream.len() / 160 + 16)
+    out.rules.reserve(32)
 
     let i: u64 = 0
     let n = stream.len()
@@ -291,25 +292,24 @@ pub fn interpret_content_stream(
                 continue
             }
             let op = stream[s..i]
-            if bytes_eq(op, "q") {
+            let o0 = op[0]
+            let ol = op.len()
+            if ol == 1 && o0 == 'q' {
                 if gs_stack.len() < 64 {
                     gs_stack.push(gs.clone())
                 }
-            } else if bytes_eq(op, "Q") {
+            } else if ol == 1 && o0 == 'Q' {
                 gs = gs_stack.pop() ?? gs.clone()
-            } else if bytes_eq(op, "cm") && args.len() >= 6 {
+            } else if ol == 2 && o0 == 'c' && op[1] == 'm' && args.len() >= 6 {
                 let k = args.len() - 6
                 if args[k] is .Num(a) && args[k + 1] is .Num(b) && args[k + 2] is .Num(cc) && args[k + 3] is .Num(d) && args[k + 4] is .Num(e) && args[k + 5] is .Num(f) {
                     let m = Affine { a: a, b: b, c: cc, d: d, e: e, f: f }
                     gs.ctm = affine_mul(m, gs.ctm)
                 }
-            } else if bytes_eq(op, "BT") {
+            } else if ol == 2 && (bytes_eq(op, "BT") || bytes_eq(op, "ET")) {
                 tm = affine_id()
                 tlm = affine_id()
-            } else if bytes_eq(op, "ET") {
-                tm = affine_id()
-                tlm = affine_id()
-            } else if bytes_eq(op, "Tf") && args.len() >= 2 {
+            } else if o0 == 'T' && ol == 2 && op[1] == 'f' && args.len() >= 2 {
                 let k = args.len() - 2
                 if args[k] is .Name(nsp) && args[k + 1] is .Num(sz) {
                     name_buf.clear()

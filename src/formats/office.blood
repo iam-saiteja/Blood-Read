@@ -114,8 +114,7 @@ pub fn parse_docx_xml(xml: [u8], source: str) -> Document {
             if bytes_eq(lname, "t") {
                 in_t = false
             } else if bytes_eq(lname, "p") && in_p {
-                let s = bytes_take_str(mut buf)
-                let trimmed = s.trim()
+                let trimmed = bytes_take_trimmed_str(mut buf)
                 if in_tc {
                     if !trimmed.is_empty() {
                         if !cell_buf.is_empty() {
@@ -135,8 +134,7 @@ pub fn parse_docx_xml(xml: [u8], source: str) -> Document {
                 in_p = false
                 in_t = false
             } else if bytes_eq(lname, "tc") && in_tbl && in_tc {
-                let s = bytes_take_str(mut cell_buf)
-                row.push(s.trim())
+                row.push(bytes_take_trimmed_str(mut cell_buf))
                 if cur_grid_span > 1 {
                     let extra = cur_grid_span - 1
                     row.reserve(extra)
@@ -258,8 +256,7 @@ fn parse_pptx_slide(xml: [u8], page_num: u64) -> Page {
             if bytes_eq(lname, "t") {
                 in_t = false
             } else if bytes_eq(lname, "p") && in_p {
-                let s = bytes_take_str(mut buf)
-                let trimmed = s.trim()
+                let trimmed = bytes_take_trimmed_str(mut buf)
                 if in_tc {
                     if !trimmed.is_empty() {
                         if !cell_buf.is_empty() {
@@ -278,8 +275,7 @@ fn parse_pptx_slide(xml: [u8], page_num: u64) -> Page {
                 in_p = false
                 in_t = false
             } else if bytes_eq(lname, "tc") && in_tbl && in_tc {
-                let s = bytes_take_str(mut cell_buf)
-                row.push(s.trim())
+                row.push(bytes_take_trimmed_str(mut cell_buf))
                 if cur_grid_span > 1 {
                     let extra = cur_grid_span - 1
                     row.reserve(extra)

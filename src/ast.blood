@@ -49,6 +49,23 @@ pub fn bytes_take_str(mut b: std.bytes.Bytes) -> str {
     s
 }
 
+// Trim ASCII whitespace on the byte slice BEFORE allocating the owned str —
+// eliminates the extra allocation from `bytes_take_str(mut b).trim()`.
+pub fn bytes_take_trimmed_str(mut b: std.bytes.Bytes) -> str {
+    let v = b.view_of()
+    let lo: u64 = 0
+    let hi: u64 = v.len()
+    while lo < hi && (v[lo] == ' ' || v[lo] == '\t' || v[lo] == '\n' || v[lo] == '\r') {
+        lo += 1
+    }
+    while hi > lo && (v[hi - 1] == ' ' || v[hi - 1] == '\t' || v[hi - 1] == '\n' || v[hi - 1] == '\r') {
+        hi -= 1
+    }
+    let s = if lo == hi { "" } else { std.text.from_utf8_lossy(v[lo..hi]) }
+    b.clear()
+    s
+}
+
 pub fn block_heading(level: u8, text: str) -> Block {
     Block { kind: .Heading, level: level, text: text.clone(), rows: [] }
 }

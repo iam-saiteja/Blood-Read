@@ -142,13 +142,11 @@ pub fn parse_html(data: [u8], source: str) -> Document {
                     cur_level = 0
                 }
             } else if (bytes_eq_ascii_ci(tag, "td") || bytes_eq_ascii_ci(tag, "th")) && in_table && in_cell {
-                let s = bytes_take_str(mut buf)
-                row.push(s.trim())
+                row.push(bytes_take_trimmed_str(mut buf))
                 in_cell = false
             } else if bytes_eq_ascii_ci(tag, "tr") && in_table {
                 if in_cell {
-                    let s = bytes_take_str(mut buf)
-                    row.push(s.trim())
+                    row.push(bytes_take_trimmed_str(mut buf))
                     in_cell = false
                 }
                 if !row.is_empty() {
