@@ -1,0 +1,202 @@
+namespace bloodread
+
+// Single-pass streaming HTML -> canonical Document AST.
+// Time: O(n). Space: O(1) parser state + output AST. Reuses one scratch Bytes buffer.
+
+fn is_skip_tag(tag: [u8]) -> bool {
+    bytes_eq_ascii_ci(tag, "script")
+        || bytes_eq_ascii_ci(tag, "style")
+        || bytes_eq_ascii_ci(tag, "noscript")
+        || bytes_eq_ascii_ci(tag, "svg")
+        || bytes_eq_ascii_ci(tag, "head")
+}
+
+fn heading_level(tag: [u8]) -> u8 {
+    if tag.len() == 2 && (tag[0] == 'h' || tag[0] == 'H') && tag[1] >= '1' && tag[1] <= '6' {
+        return tag[1] - '0'
+    }
+    0
+}
+
+fn flush_text_block(mut blocks: Vec<Block>, kind: BlockKind, level: u8, mut buf: std.bytes.Bytes) {
+    if buf.is_empty() {
+        return
+    }
+    let s = bytes_take_str(mut buf)
+    let trimmed = if kind == .Code { s } else { s.trim() }
+    if trimmed.is_empty() {
+        return
+    }
+    match kind {
+        .Heading => blocks.push(block_heading(level, trimmed)),
+        .ListItem => blocks.push(block_list_item(level, trimmed)),
+        .Code => blocks.push(block_code(trimmed)),
+        .Quote => blocks.push(block_quote(trimmed)),
+        _ => blocks.push(block_paragraph(trimmed)),
+    }
+}
+
+pub fn parse_html(data: [u8], source: str) -> Document {
+    let cur = xml_cursor_new()
+    let blocks: Vec<Block> = []
+    let buf = std.bytes.Bytes.new()
+    let skip_depth: u64 = 0
+    let in_pre: bool = false
+    let in_table: bool = false
+    let in_cell: bool = false
+    let rows: Vec<Vec<str>> = []
+    let row: Vec<str> = []
+    let cur_kind: BlockKind = .Paragraph
+    let cur_level: u8 = 0
+    let list_depth: u64 = 0
+
+    loop {
+        let tok = xml_next(data, mut cur)
+        if tok.kind == .Done {
+            break
+        }
+        if tok.kind == .StartTag || tok.kind == .EmptyTag {
+            let tag = data[tok.name_start..tok.name_end]
+            if skip_depth > 0 {
+                if tok.kind == .StartTag && is_skip_tag(tag) {
+                    skip_depth += 1
+                }
+            } else if is_skip_tag(tag) {
+                if tok.kind == .StartTag {
+                    skip_depth = 1
+                }
+            } else if bytes_eq_ascii_ci(tag, "br") {
+                if in_pre || in_cell {
+                    buf.push_byte('\n')
+                } else {
+                    buf.push_byte(' ')
+                }
+            } else if heading_level(tag) > 0 {
+                if !in_table {
+                    flush_text_block(mut blocks, cur_kind, cur_level, mut buf)
+                    cur_kind = .Heading
+                    cur_level = heading_level(tag)
+                }
+            } else if bytes_eq_ascii_ci(tag, "p") || bytes_eq_ascii_ci(tag, "div") || bytes_eq_ascii_ci(tag, "section") || bytes_eq_ascii_ci(tag, "article") {
+                if !in_table {
+                    flush_text_block(mut blocks, cur_kind, cur_level, mut buf)
+                    cur_kind = .Paragraph
+                    cur_level = 0
+                }
+            } else if bytes_eq_ascii_ci(tag, "ul") || bytes_eq_ascii_ci(tag, "ol") {
+                if !in_table {
+                    flush_text_block(mut blocks, cur_kind, cur_level, mut buf)
+                    list_depth += 1
+                }
+            } else if bytes_eq_ascii_ci(tag, "li") {
+                if !in_table {
+                    flush_text_block(mut blocks, cur_kind, cur_level, mut buf)
+                    cur_kind = .ListItem
+                    cur_level = if list_depth > 0 { (list_depth - 1).to_u8() } else { 0 }
+                }
+            } else if bytes_eq_ascii_ci(tag, "blockquote") {
+                if !in_table {
+                    flush_text_block(mut blocks, cur_kind, cur_level, mut buf)
+                    cur_kind = .Quote
+                    cur_level = 0
+                }
+            } else if bytes_eq_ascii_ci(tag, "pre") {
+                if !in_table {
+                    flush_text_block(mut blocks, cur_kind, cur_level, mut buf)
+                    cur_kind = .Code
+                    cur_level = 0
+                    in_pre = true
+                }
+            } else if bytes_eq_ascii_ci(tag, "table") {
+                flush_text_block(mut blocks, cur_kind, cur_level, mut buf)
+                in_table = true
+                rows = []
+                row = []
+            } else if bytes_eq_ascii_ci(tag, "tr") && in_table {
+                row = []
+            } else if (bytes_eq_ascii_ci(tag, "td") || bytes_eq_ascii_ci(tag, "th")) && in_table {
+                buf.clear()
+                in_cell = true
+            }
+        } else if tok.kind == .EndTag {
+            let tag = data[tok.name_start..tok.name_end]
+            if skip_depth > 0 {
+                if is_skip_tag(tag) {
+                    skip_depth -= 1
+                }
+            } else if bytes_eq_ascii_ci(tag, "pre") {
+                if !in_table {
+                    flush_text_block(mut blocks, .Code, 0, mut buf)
+                    in_pre = false
+                    cur_kind = .Paragraph
+                    cur_level = 0
+                }
+            } else if bytes_eq_ascii_ci(tag, "ul") || bytes_eq_ascii_ci(tag, "ol") {
+                if !in_table {
+                    flush_text_block(mut blocks, cur_kind, cur_level, mut buf)
+                    if list_depth > 0 {
+                        list_depth -= 1
+                    }
+                    cur_kind = .Paragraph
+                    cur_level = 0
+                }
+            } else if (bytes_eq_ascii_ci(tag, "td") || bytes_eq_ascii_ci(tag, "th")) && in_table && in_cell {
+                let s = bytes_take_str(mut buf)
+                row.push(s.trim())
+                in_cell = false
+            } else if bytes_eq_ascii_ci(tag, "tr") && in_table {
+                if in_cell {
+                    let s = bytes_take_str(mut buf)
+                    row.push(s.trim())
+                    in_cell = false
+                }
+                if !row.is_empty() {
+                    rows.push(std.mem.replace(mut row, []))
+                }
+            } else if bytes_eq_ascii_ci(tag, "table") && in_table {
+                if !row.is_empty() {
+                    rows.push(std.mem.replace(mut row, []))
+                }
+                if !rows.is_empty() {
+                    blocks.push(block_table(std.mem.replace(mut rows, [])))
+                }
+                in_table = false
+                in_cell = false
+                cur_kind = .Paragraph
+                cur_level = 0
+            } else if heading_level(tag) > 0 || bytes_eq_ascii_ci(tag, "p") || bytes_eq_ascii_ci(tag, "li") || bytes_eq_ascii_ci(tag, "blockquote") {
+                if !in_table {
+                    flush_text_block(mut blocks, cur_kind, cur_level, mut buf)
+                    cur_kind = .Paragraph
+                    cur_level = 0
+                }
+            }
+        } else if tok.kind == .Text {
+            if skip_depth == 0 && (!in_table || in_cell) {
+                let raw = data[tok.name_start..tok.name_end]
+                if in_pre {
+                    push_xml_unescaped(mut buf, raw)
+                } else {
+                    let tmp = std.bytes.Bytes.new()
+                    push_xml_unescaped(mut tmp, raw)
+                    let decoded = tmp.view_of()
+                    if !buf.is_empty() && decoded.len() > 0 && is_ws(decoded[0]) && buf.byte(buf.len() - 1) != ' ' {
+                        buf.push_byte(' ')
+                    }
+                    push_collapsed_ws(mut buf, decoded)
+                    if decoded.len() > 0 && is_ws(decoded[decoded.len() - 1]) && !buf.is_empty() && buf.byte(buf.len() - 1) != ' ' {
+                        buf.push_byte(' ')
+                    }
+                }
+            }
+        }
+    }
+
+    if in_table && !rows.is_empty() {
+        blocks.push(block_table(move rows))
+    } else {
+        flush_text_block(mut blocks, cur_kind, cur_level, mut buf)
+    }
+    let pages: Vec<Page> = [Page { index: 1, confidence: 100, blocks: move blocks, flags: [] }]
+    Document { source: source.clone(), format: "html", pages: move pages }
+}

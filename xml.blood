@@ -1,0 +1,362 @@
+namespace bloodread
+
+// Zero-copy streaming XML/HTML pull scanner.
+// Time: O(n) single pass. Space: O(1) cursor state, zero allocs per token.
+
+@derive(Eq, Show, Copy)
+pub enum XmlKind {
+    StartTag,
+    EmptyTag,
+    EndTag,
+    Text,
+    Done,
+}
+
+@derive(Copy)
+pub struct XmlToken {
+    pub kind: XmlKind,
+    // Byte offsets into the input buffer (zero-copy).
+    pub name_start: u64,
+    pub name_end: u64,
+    pub attrs_start: u64,
+    pub attrs_end: u64,
+}
+
+@derive(Copy)
+pub struct XmlCursor {
+    pub pos: u64,
+}
+
+pub fn xml_cursor_new() -> XmlCursor {
+    XmlCursor { pos: 0 }
+}
+
+fn is_ws(c: u8) -> bool {
+    c == ' ' || c == '\t' || c == '\n' || c == '\r'
+}
+
+fn is_name_stop(c: u8) -> bool {
+    is_ws(c) || c == '>' || c == '/' || c == '='
+}
+
+pub fn bytes_eq(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        if a[i] != b[i] {
+            return false
+        }
+    }
+    true
+}
+
+pub fn bytes_eq_ascii_ci(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        let ca = if a[i] >= 'A' && a[i] <= 'Z' { a[i] + 32 } else { a[i] }
+        let cb = if b[i] >= 'A' && b[i] <= 'Z' { b[i] + 32 } else { b[i] }
+        if ca != cb {
+            return false
+        }
+    }
+    true
+}
+
+// Strip XML namespace prefix (e.g. "w:tbl" -> "tbl") without allocating.
+pub fn local_name(name: [u8]) -> [u8] {
+    for i in 0..name.len() {
+        if name[i] == ':' {
+            return name[(i + 1)..name.len()]
+        }
+    }
+    name
+}
+
+// Advance past a comment, PI, or doctype starting at pos (after '<').
+fn skip_markup(data: [u8], start: u64) -> u64 {
+    let n: u64 = data.len()
+    if start + 2 < n && data[start] == '!' && data[start + 1] == '-' && data[start + 2] == '-' {
+        let i: u64 = start + 3
+        while i + 2 < n {
+            if data[i] == '-' && data[i + 1] == '-' && data[i + 2] == '>' {
+                return i + 3
+            }
+            i += 1
+        }
+        return n
+    }
+    if start < n && data[start] == '?' {
+        let i: u64 = start + 1
+        while i + 1 < n {
+            if data[i] == '?' && data[i + 1] == '>' {
+                return i + 2
+            }
+            i += 1
+        }
+        return n
+    }
+    let i: u64 = start
+    while i < n && data[i] != '>' {
+        i += 1
+    }
+    if i < n { i + 1 } else { n }
+}
+
+pub fn xml_next(data: [u8], mut cur: XmlCursor) -> XmlToken {
+    let n: u64 = data.len()
+    while cur.pos < n {
+        let p = cur.pos
+        if data[p] == '<' {
+            if p + 1 >= n {
+                cur.pos = n
+                return XmlToken { kind: .Text, name_start: p, name_end: n, attrs_start: 0, attrs_end: 0 }
+            }
+            let c1 = data[p + 1]
+            // Handle <![CDATA[...]]> as raw text.
+            if p + 8 < n && c1 == '!' && data[p + 2] == '[' && data[p + 3] == 'C' && data[p + 4] == 'D' && data[p + 5] == 'A' && data[p + 6] == 'T' && data[p + 7] == 'A' && data[p + 8] == '[' {
+                let s = p + 9
+                let i = s
+                while i + 2 < n {
+                    if data[i] == ']' && data[i + 1] == ']' && data[i + 2] == '>' {
+                        cur.pos = i + 3
+                        return XmlToken { kind: .Text, name_start: s, name_end: i, attrs_start: 0, attrs_end: 0 }
+                    }
+                    i += 1
+                }
+                cur.pos = n
+                return XmlToken { kind: .Text, name_start: s, name_end: n, attrs_start: 0, attrs_end: 0 }
+            }
+            if c1 == '!' || c1 == '?' {
+                cur.pos = skip_markup(data, p + 1)
+            } else if c1 == '/' {
+                let ns = p + 2
+                while ns < n && is_ws(data[ns]) {
+                    ns += 1
+                }
+                let ne = ns
+                while ne < n && !is_name_stop(data[ne]) {
+                    ne += 1
+                }
+                let end = ne
+                while end < n && data[end] != '>' {
+                    end += 1
+                }
+                cur.pos = if end < n { end + 1 } else { n }
+                return XmlToken { kind: .EndTag, name_start: ns, name_end: ne, attrs_start: 0, attrs_end: 0 }
+            } else {
+                let ns = p + 1
+                let ne = ns
+                while ne < n && !is_name_stop(data[ne]) {
+                    ne += 1
+                }
+                let i = ne
+                let in_quote: u8 = 0
+                while i < n {
+                    let ch = data[i]
+                    if in_quote != 0 {
+                        if ch == in_quote {
+                            in_quote = 0
+                        }
+                    } else if ch == '"' || ch == '\'' {
+                        in_quote = ch
+                    } else if ch == '>' {
+                        break
+                    }
+                    i += 1
+                }
+                let self_close: bool = i > ne && data[i - 1] == '/'
+                let ae: u64 = if self_close { i - 1 } else { i }
+                cur.pos = if i < n { i + 1 } else { n }
+                let kind: XmlKind = if self_close { .EmptyTag } else { .StartTag }
+                return XmlToken { kind: kind, name_start: ns, name_end: ne, attrs_start: ne, attrs_end: ae }
+            }
+        } else {
+            let s = p
+            let i = p
+            while i < n && data[i] != '<' {
+                i += 1
+            }
+            cur.pos = i
+            return XmlToken { kind: .Text, name_start: s, name_end: i, attrs_start: 0, attrs_end: 0 }
+        }
+    }
+    XmlToken { kind: .Done, name_start: n, name_end: n, attrs_start: 0, attrs_end: 0 }
+}
+
+// Lookup an attribute value inside attrs slice (zero-copy byte range).
+// Returns (start, end) or None. O(len(attrs)).
+pub fn xml_attr(data: [u8], tok: XmlToken, key: [u8]) -> Option<(u64, u64)> {
+    let i: u64 = tok.attrs_start
+    let end: u64 = tok.attrs_end
+    while i < end {
+        while i < end && is_ws(data[i]) {
+            i += 1
+        }
+        if i >= end {
+            return .None
+        }
+        let ks = i
+        while i < end && !is_ws(data[i]) && data[i] != '=' && data[i] != '/' {
+            i += 1
+        }
+        let ke = i
+        while i < end && is_ws(data[i]) {
+            i += 1
+        }
+        if i < end && data[i] == '=' {
+            i += 1
+            while i < end && is_ws(data[i]) {
+                i += 1
+            }
+            let vs: u64 = i
+            let ve: u64 = i
+            if i < end && (data[i] == '"' || data[i] == '\'') {
+                let q = data[i]
+                i += 1
+                vs = i
+                while i < end && data[i] != q {
+                    i += 1
+                }
+                ve = i
+                if i < end {
+                    i += 1
+                }
+            } else {
+                while i < end && !is_ws(data[i]) {
+                    i += 1
+                }
+                ve = i
+            }
+            let kslice = data[ks..ke]
+            if bytes_eq_ascii_ci(kslice, key) || bytes_eq_ascii_ci(local_name(kslice), key) {
+                return .Some((vs, ve))
+            }
+        }
+    }
+    .None
+}
+
+fn parse_hex_digit(c: u8) -> i64 {
+    if c >= '0' && c <= '9' {
+        return (c - '0').to_i64()
+    }
+    if c >= 'a' && c <= 'f' {
+        return (c - 'a' + 10).to_i64()
+    }
+    if c >= 'A' && c <= 'F' {
+        return (c - 'A' + 10).to_i64()
+    }
+    -1
+}
+
+// Single-pass XML/HTML entity decoder into caller's Bytes buffer. O(n).
+pub fn push_xml_unescaped(mut out: std.bytes.Bytes, src: [u8]) {
+    let n: u64 = src.len()
+    let start: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        if src[i] == '&' {
+            let semi = i + 1
+            let limit = if i + 12 < n { i + 12 } else { n }
+            while semi < limit && src[semi] != ';' && src[semi] != '&' {
+                semi += 1
+            }
+            if semi < limit && src[semi] == ';' {
+                let ent = src[(i + 1)..semi]
+                let matched: bool = false
+                if i > start {
+                    out.push_bytes(src[start..i])
+                }
+                if bytes_eq(ent, "amp") {
+                    out.push_byte('&')
+                    matched = true
+                } else if bytes_eq(ent, "lt") {
+                    out.push_byte('<')
+                    matched = true
+                } else if bytes_eq(ent, "gt") {
+                    out.push_byte('>')
+                    matched = true
+                } else if bytes_eq(ent, "quot") {
+                    out.push_byte('"')
+                    matched = true
+                } else if bytes_eq(ent, "apos") {
+                    out.push_byte('\'')
+                    matched = true
+                } else if bytes_eq(ent, "nbsp") {
+                    out.push_byte(' ')
+                    matched = true
+                } else if ent.len() >= 2 && ent[0] == '#' {
+                    let cp: u64 = 0
+                    let ok: bool = true
+                    if ent[1] == 'x' || ent[1] == 'X' {
+                        if ent.len() == 2 {
+                            ok = false
+                        }
+                        for k in 2..ent.len() {
+                            let d = parse_hex_digit(ent[k])
+                            if d < 0 || cp > 0x10FFFF {
+                                ok = false
+                            } else {
+                                cp = cp * 16 + d.to_u64()
+                            }
+                        }
+                    } else {
+                        for k in 1..ent.len() {
+                            let ch = ent[k]
+                            if ch < '0' || ch > '9' || cp > 0x10FFFF {
+                                ok = false
+                            } else {
+                                cp = cp * 10 + (ch - '0').to_u64()
+                            }
+                        }
+                    }
+                    if ok && cp > 0 && cp <= 0x10FFFF {
+                        out.push_scalar(cp.to_u32())
+                        matched = true
+                    }
+                }
+                if matched {
+                    i = semi + 1
+                    start = i
+                } else {
+                    out.push_bytes(src[i..(semi + 1)])
+                    i = semi + 1
+                    start = i
+                }
+            } else {
+                i += 1
+            }
+        } else {
+            i += 1
+        }
+    }
+    if start < n {
+        out.push_bytes(src[start..n])
+    }
+}
+
+// Collapse consecutive ASCII whitespace into single spaces, appending into out.
+pub fn push_collapsed_ws(mut out: std.bytes.Bytes, src: [u8]) {
+    let prev_ws: bool = true
+    let i: u64 = 0
+    let n: u64 = src.len()
+    while i < n {
+        if is_ws(src[i]) {
+            if !prev_ws {
+                out.push_byte(' ')
+                prev_ws = true
+            }
+            i += 1
+        } else {
+            let s = i
+            while i < n && !is_ws(src[i]) {
+                i += 1
+            }
+            out.push_bytes(src[s..i])
+            prev_ws = false
+        }
+    }
+}

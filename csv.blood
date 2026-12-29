@@ -1,0 +1,82 @@
+namespace bloodread
+
+// Single-pass RFC 4180 CSV/TSV parser -> canonical Document AST.
+// Time: O(n). Space: O(n) for output cells, one reused scratch Bytes buffer.
+
+pub fn parse_delimited(data: [u8], delim: u8, source: str, format: str) -> Document {
+    let rows: Vec<Vec<str>> = []
+    let row: Vec<str> = []
+    let cell = std.bytes.Bytes.new()
+    let n: u64 = data.len()
+    let i: u64 = 0
+    // Skip UTF-8 BOM if present.
+    if n >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF {
+        i = 3
+    }
+    let in_quote: bool = false
+    let row_has_content: bool = false
+    while i < n {
+        let c = data[i]
+        if in_quote {
+            if c == '"' {
+                if i + 1 < n && data[i + 1] == '"' {
+                    cell.push_byte('"')
+                    i += 2
+                } else {
+                    in_quote = false
+                    i += 1
+                }
+            } else {
+                cell.push_byte(c)
+                i += 1
+            }
+        } else if c == '"' && cell.is_empty() {
+            in_quote = true
+            row_has_content = true
+            i += 1
+        } else if c == delim {
+            let s = bytes_take_str(mut cell)
+            row.push(move s)
+            row_has_content = true
+            i += 1
+        } else if c == '\n' || c == '\r' {
+            if c == '\r' && i + 1 < n && data[i + 1] == '\n' {
+                i += 2
+            } else {
+                i += 1
+            }
+            if row_has_content || !cell.is_empty() {
+                let s = bytes_take_str(mut cell)
+                row.push(move s)
+                rows.push(std.mem.replace(mut row, []))
+                row_has_content = false
+            }
+        } else {
+            let s = i
+            while i < n && data[i] != delim && data[i] != '\n' && data[i] != '\r' && data[i] != '"' {
+                i += 1
+            }
+            cell.push_bytes(data[s..i])
+            row_has_content = true
+        }
+    }
+    if row_has_content || !cell.is_empty() {
+        let s = bytes_take_str(mut cell)
+        row.push(move s)
+        rows.push(move row)
+    }
+    let blocks: Vec<Block> = []
+    if !rows.is_empty() {
+        blocks.push(block_table(move rows))
+    }
+    let pages: Vec<Page> = [Page { index: 1, confidence: 100, blocks: move blocks, flags: [] }]
+    Document { source: source.clone(), format: format.clone(), pages: move pages }
+}
+
+pub fn parse_csv(data: [u8], source: str) -> Document {
+    parse_delimited(data, ',', source, "csv")
+}
+
+pub fn parse_tsv(data: [u8], source: str) -> Document {
+    parse_delimited(data, '\t', source, "tsv")
+}

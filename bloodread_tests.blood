@@ -1,0 +1,173 @@
+namespace bloodread
+
+// In-memory synthetic ZIP builder (uses std.compress.deflate) for deterministic
+// OOXML golden tests — zero checked-in binary blobs required.
+struct TestFile {
+    name: str,
+    body: str,
+    compress: bool,
+}
+
+fn build_zip(files: [TestFile]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    let cd = std.bytes.Bytes.new()
+    for i in 0..files.len() {
+        let f = files[i]
+        let name_b: [u8] = f.name
+        let raw_b: [u8] = f.body
+        let payload: Vec<u8> = []
+        let method: u16 = 0
+        if f.compress {
+            payload = std.compress.deflate.deflate(raw_b)
+            method = 8
+        } else {
+            for k in 0..raw_b.len() {
+                payload.push(raw_b[k])
+            }
+        }
+        let local_off: u32 = out.len().to_u32()
+        // Local file header
+        out.push_u32_le(0x04034B50)
+        out.push_u16_le(20)
+        out.push_u16_le(0)
+        out.push_u16_le(method)
+        out.push_u16_le(0)
+        out.push_u16_le(0)
+        out.push_u32_le(0)
+        out.push_u32_le(payload.len().to_u32())
+        out.push_u32_le(raw_b.len().to_u32())
+        out.push_u16_le(name_b.len().to_u16())
+        out.push_u16_le(0)
+        out.push_bytes(name_b)
+        out.push_bytes(payload)
+        // Central directory header
+        cd.push_u32_le(0x02014B50)
+        cd.push_u16_le(20)
+        cd.push_u16_le(20)
+        cd.push_u16_le(0)
+        cd.push_u16_le(method)
+        cd.push_u16_le(0)
+        cd.push_u16_le(0)
+        cd.push_u32_le(0)
+        cd.push_u32_le(payload.len().to_u32())
+        cd.push_u32_le(raw_b.len().to_u32())
+        cd.push_u16_le(name_b.len().to_u16())
+        cd.push_u16_le(0)
+        cd.push_u16_le(0)
+        cd.push_u16_le(0)
+        cd.push_u16_le(0)
+        cd.push_u32_le(0)
+        cd.push_u32_le(local_off)
+        cd.push_bytes(name_b)
+    }
+    let cd_off: u32 = out.len().to_u32()
+    let cd_bytes = cd.view_of()
+    let cd_size: u32 = cd_bytes.len().to_u32()
+    out.push_bytes(cd_bytes)
+    // End of central directory
+    out.push_u32_le(0x06054B50)
+    out.push_u16_le(0)
+    out.push_u16_le(0)
+    out.push_u16_le(files.len().to_u16())
+    out.push_u16_le(files.len().to_u16())
+    out.push_u32_le(cd_size)
+    out.push_u32_le(cd_off)
+    out.push_u16_le(0)
+    std.bytes.Bytes.into_vec(move out)
+}
+
+test "csv renders markdown table and json ast" {
+    let raw = "name,score,note\nalpha,98,\"has, comma\"\nbeta,77,\"line\ntwo\"\n"
+    let doc = parse_csv(std.bytes.of_str(raw), "scores.csv")
+    let md = to_markdown(doc)
+    assert md.contains("| name | score | note |\n")
+    assert md.contains("| --- | --- | --- |\n")
+    assert md.contains("| alpha | 98 | has, comma |\n")
+    assert md.contains("| beta | 77 | line two |\n")
+    let js = to_json(doc)
+    assert js.contains("\"format\":\"csv\"")
+    assert js.contains("\"kind\":\"table\"")
+}
+
+test "html skips scripts and preserves headings lists quotes code tables" {
+    let html = "<html><head><title>x</title><script>bad()</script></head><body><h1>Title &amp; One</h1><p>Hello <b>world</b>.</p><ul><li>First</li><li>Second</li></ul><blockquote>Quote</blockquote><pre>let x = 1</pre><table><tr><th>K</th><th>V</th></tr><tr><td>a|b</td><td>42</td></tr></table></body></html>"
+    let doc = parse_html(std.bytes.of_str(html), "page.html")
+    let md = to_markdown(doc)
+    assert !md.contains("bad()")
+    assert md.contains("# Title & One\n")
+    assert md.contains("Hello world.\n")
+    assert md.contains("- First\n")
+    assert md.contains("- Second\n")
+    assert md.contains("> Quote\n")
+    assert md.contains("```\nlet x = 1\n```\n")
+    assert md.contains("| a\\|b | 42 |\n")
+}
+
+test "docx zip deflate roundtrip" {
+    let doc_xml = """
+<?xml version="1.0"?><w:document><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Spec</w:t></w:r></w:p><w:p><w:r><w:t>Hello &amp; welcome</w:t></w:r></w:p><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/></w:numPr></w:pPr><w:r><w:t>Item A</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Col1</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Col2</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>1</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>2</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>
+"""
+    let archive = build_zip([TestFile { name: "word/document.xml", body: doc_xml, compress: true }])
+    let doc = parse_bytes(archive, "spec.docx") catch {
+        _ => {
+            assert false
+            return
+        }
+    }
+    let md = to_markdown(doc)
+    assert md.contains("# Spec\n")
+    assert md.contains("Hello & welcome\n")
+    assert md.contains("- Item A\n")
+    assert md.contains("| Col1 | Col2 |\n")
+    assert md.contains("| 1 | 2 |\n")
+}
+
+test "xlsx resolves shared strings and sparse columns" {
+    let ss = "<sst><si><t>Name</t></si><si><t>Score</t></si><si><t>Alice</t></si></sst>"
+    let sheet = """
+<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="C2"><v>99</v></c></row></sheetData></worksheet>
+"""
+    let archive = build_zip([
+        TestFile { name: "xl/sharedStrings.xml", body: ss, compress: true },
+        TestFile { name: "xl/worksheets/sheet1.xml", body: sheet, compress: true },
+    ])
+    let doc = parse_bytes(archive, "book.xlsx") catch {
+        _ => {
+            assert false
+            return
+        }
+    }
+    let md = to_markdown(doc)
+    assert md.contains("| Name | Score |  |\n")
+    assert md.contains("| Alice |  | 99 |\n")
+}
+
+test "pptx sorts slides numerically" {
+    let s1 = "<p:sld><p:txBody><a:p><a:r><a:t>Intro</a:t></a:r></a:p><a:p><a:r><a:t>Body 1</a:t></a:r></a:p></p:txBody></p:sld>"
+    let s2 = "<p:sld><p:txBody><a:p><a:r><a:t>Slide Two</a:t></a:r></a:p></p:txBody></p:sld>"
+    let s10 = "<p:sld><p:txBody><a:p><a:r><a:t>Slide Ten</a:t></a:r></a:p></p:txBody></p:sld>"
+    let archive = build_zip([
+        TestFile { name: "ppt/slides/slide10.xml", body: s10, compress: false },
+        TestFile { name: "ppt/slides/slide2.xml", body: s2, compress: true },
+        TestFile { name: "ppt/slides/slide1.xml", body: s1, compress: true },
+    ])
+    let doc = parse_bytes(archive, "deck.pptx") catch {
+        _ => {
+            assert false
+            return
+        }
+    }
+    assert doc.pages.len() == 3
+    assert doc.pages[0].index == 1
+    assert doc.pages[1].index == 2
+    assert doc.pages[2].index == 10
+    let md = to_markdown(doc)
+    assert md.contains("## Intro\n")
+    assert md.contains("## Slide Two\n")
+    assert md.contains("## Slide Ten\n")
+}
+
+test "rejects truncated zip safely" {
+    let res = try { zip_index(std.bytes.of_str("PK\x03\x04bad"))? }
+    assert res.is_err()
+}

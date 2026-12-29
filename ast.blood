@@ -1,0 +1,85 @@
+namespace bloodread
+
+// Canonical intermediate representation shared by every format parser.
+// Flat contiguous Vecs keep traversal O(N) with zero pointer chasing.
+
+@derive(Eq, Show, Copy)
+pub enum BlockKind {
+    Heading,
+    Paragraph,
+    ListItem,
+    Table,
+    Code,
+    Quote,
+    RawFallback,
+}
+
+pub struct Block {
+    pub kind: BlockKind,
+    pub level: u8,
+    pub text: str,
+    pub rows: Vec<Vec<str>>,
+}
+
+pub struct Page {
+    pub index: u64,
+    pub confidence: u8,
+    pub blocks: Vec<Block>,
+    pub flags: Vec<str>,
+}
+
+pub struct Document {
+    pub source: str,
+    pub format: str,
+    pub pages: Vec<Page>,
+}
+
+@derive(Copy)
+pub enum ReadError {
+    UnsupportedFormat,
+    InvalidArchive,
+    InvalidUtf8,
+    Malformed,
+    OutputTooLarge,
+}
+
+pub fn bytes_take_str(mut b: std.bytes.Bytes) -> str {
+    let taken = std.mem.replace(mut b, std.bytes.Bytes.new())
+    taken.into_str_lossy()
+}
+
+pub fn block_heading(level: u8, text: str) -> Block {
+    Block { kind: .Heading, level: level, text: text.clone(), rows: [] }
+}
+
+pub fn block_paragraph(text: str) -> Block {
+    Block { kind: .Paragraph, level: 0, text: text.clone(), rows: [] }
+}
+
+pub fn block_list_item(level: u8, text: str) -> Block {
+    Block { kind: .ListItem, level: level, text: text.clone(), rows: [] }
+}
+
+pub fn block_code(text: str) -> Block {
+    Block { kind: .Code, level: 0, text: text.clone(), rows: [] }
+}
+
+pub fn block_quote(text: str) -> Block {
+    Block { kind: .Quote, level: 0, text: text.clone(), rows: [] }
+}
+
+pub fn block_table(move rows: Vec<Vec<str>>) -> Block {
+    Block { kind: .Table, level: 0, text: "", rows: move rows }
+}
+
+pub fn block_kind_name(k: BlockKind) -> str {
+    match k {
+        .Heading => "heading",
+        .Paragraph => "paragraph",
+        .ListItem => "list_item",
+        .Table => "table",
+        .Code => "code",
+        .Quote => "quote",
+        .RawFallback => "raw_fallback",
+    }
+}

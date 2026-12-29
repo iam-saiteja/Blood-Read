@@ -1,0 +1,147 @@
+namespace bloodread
+
+// Minimal bounds-checked ZIP container reader.
+// EOCD scan: O(min(n, 65557)). Central directory index: O(entries).
+// Extraction reuses caller's InflateScratch (zero churn on multi-file OOXML).
+
+pub const ZIP_MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024
+
+@derive(Copy)
+pub struct ZipEntry {
+    pub name_start: u64,
+    pub name_end: u64,
+    pub method: u16,
+    pub comp_size: u64,
+    pub uncomp_size: u64,
+    pub local_offset: u64,
+}
+
+fn read_u16_le(data: [u8], at: u64) -> u16 {
+    let b0: u16 = data[at].to_u16()
+    let b1: u16 = data[at + 1].to_u16()
+    b0 | (b1 << 8)
+}
+
+fn read_u32_le(data: [u8], at: u64) -> u32 {
+    let b0: u32 = data[at].to_u32()
+    let b1: u32 = data[at + 1].to_u32()
+    let b2: u32 = data[at + 2].to_u32()
+    let b3: u32 = data[at + 3].to_u32()
+    b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+}
+
+pub fn zip_index(data: [u8]) -> Vec<ZipEntry> fails { ReadError } {
+    let n: u64 = data.len()
+    if n < 22 {
+        fail .InvalidArchive
+    }
+    let min_pos: u64 = if n > 65557 { n - 65557 } else { 0 }
+    let eocd: u64 = n - 22
+    let found: bool = false
+    loop {
+        if read_u32_le(data, eocd) == 0x06054B50 {
+            found = true
+            break
+        }
+        if eocd == min_pos {
+            break
+        }
+        eocd -= 1
+    }
+    if !found {
+        fail .InvalidArchive
+    }
+    let entry_count: u64 = read_u16_le(data, eocd + 10).to_u64()
+    let cd_size: u64 = read_u32_le(data, eocd + 12).to_u64()
+    let cd_off: u64 = read_u32_le(data, eocd + 16).to_u64()
+    if cd_off > n || cd_size > n - cd_off {
+        fail .InvalidArchive
+    }
+    let cd_end: u64 = cd_off + cd_size
+    let entries: Vec<ZipEntry> = Vec.with_capacity<ZipEntry>(entry_count)
+    let p: u64 = cd_off
+    for _ in 0..entry_count {
+        if p + 46 > cd_end || read_u32_le(data, p) != 0x02014B50 {
+            fail .InvalidArchive
+        }
+        let method = read_u16_le(data, p + 10)
+        let comp = read_u32_le(data, p + 20).to_u64()
+        let uncomp = read_u32_le(data, p + 24).to_u64()
+        let name_len = read_u16_le(data, p + 28).to_u64()
+        let extra_len = read_u16_le(data, p + 30).to_u64()
+        let comment_len = read_u16_le(data, p + 32).to_u64()
+        let local_off = read_u32_le(data, p + 42).to_u64()
+        let meta_end = p + 46 + name_len + extra_len + comment_len
+        if meta_end > cd_end {
+            fail .InvalidArchive
+        }
+        entries.push(ZipEntry {
+            name_start: p + 46,
+            name_end: p + 46 + name_len,
+            method: method,
+            comp_size: comp,
+            uncomp_size: uncomp,
+            local_offset: local_off,
+        })
+        p = meta_end
+    }
+    entries
+}
+
+pub fn zip_find(data: [u8], entries: [ZipEntry], name: [u8]) -> Option<u64> {
+    for i in 0..entries.len() {
+        let e = entries[i]
+        if bytes_eq(data[e.name_start..e.name_end], name) {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+// Decompress one entry into `out` (cleared first), reusing `scratch`.
+// Hard-capped by ZIP_MAX_ENTRY_BYTES to defeat zip bombs.
+pub fn zip_extract_into(
+    data: [u8],
+    entry: ZipEntry,
+    mut scratch: std.compress.deflate.InflateScratch,
+    mut out: Vec<u8>,
+) fails { ReadError } {
+    let n: u64 = data.len()
+    let l = entry.local_offset
+    if l + 30 > n || read_u32_le(data, l) != 0x04034B50 {
+        fail .InvalidArchive
+    }
+    let name_len = read_u16_le(data, l + 26).to_u64()
+    let extra_len = read_u16_le(data, l + 28).to_u64()
+    let body_start = l + 30 + name_len + extra_len
+    if body_start > n || entry.comp_size > n - body_start {
+        fail .InvalidArchive
+    }
+    let body = data[body_start..(body_start + entry.comp_size)]
+    out.clear()
+    if entry.method == 0 {
+        if entry.comp_size > ZIP_MAX_ENTRY_BYTES {
+            fail .OutputTooLarge
+        }
+        out.reserve(entry.comp_size)
+        for i in 0..body.len() {
+            out.push(body[i])
+        }
+        return
+    }
+    if entry.method == 8 {
+        let hint: u64 = if entry.uncomp_size > ZIP_MAX_ENTRY_BYTES { ZIP_MAX_ENTRY_BYTES } else { entry.uncomp_size }
+        let opts = std.compress.deflate.Options {
+            max_out: ZIP_MAX_ENTRY_BYTES,
+            max_blocks: std.compress.deflate.DEFAULT_MAX_BLOCKS,
+            size_hint: hint,
+        }
+        scratch.reset()
+        let _written = std.compress.deflate.inflate_with_scratch_into(body, opts, mut scratch, mut out) catch {
+            std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
+            _ => fail .InvalidArchive,
+        }
+        return
+    }
+    fail .InvalidArchive
+}

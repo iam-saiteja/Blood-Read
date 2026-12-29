@@ -1,0 +1,474 @@
+namespace bloodread
+
+// Pure-Blood OOXML readers (DOCX, PPTX, XLSX).
+// Reuses a single InflateScratch + Vec<u8> across ZIP entries (bounded RAM).
+// All XML parsing is single-pass O(n) streaming with zero allocations per tag.
+
+fn parse_u64_ascii(s: [u8]) -> Option<u64> {
+    if s.len() == 0 {
+        return .None
+    }
+    let v: u64 = 0
+    for i in 0..s.len() {
+        let c = s[i]
+        if c < '0' || c > '9' {
+            return .None
+        }
+        v = v * 10 + (c - '0').to_u64()
+    }
+    .Some(v)
+}
+
+fn docx_heading_from_style(val: [u8]) -> u8 {
+    if bytes_eq_ascii_ci(val, "Title") {
+        return 1
+    }
+    if bytes_eq_ascii_ci(val, "Subtitle") {
+        return 2
+    }
+    // Match "Heading1".."Heading6" or "heading 1".."heading 6".
+    if val.len() == 8 && bytes_eq_ascii_ci(val[0..7], "heading") && val[7] >= '1' && val[7] <= '6' {
+        return val[7] - '0'
+    }
+    if val.len() == 9 && bytes_eq_ascii_ci(val[0..7], "heading") && val[7] == ' ' && val[8] >= '1' && val[8] <= '6' {
+        return val[8] - '0'
+    }
+    0
+}
+
+pub fn parse_docx_xml(xml: [u8], source: str) -> Document {
+    let cur = xml_cursor_new()
+    let blocks: Vec<Block> = []
+    let buf = std.bytes.Bytes.new()
+    let in_p: bool = false
+    let in_t: bool = false
+    let in_tbl: bool = false
+    let heading_lvl: u8 = 0
+    let is_list: bool = false
+    let list_lvl: u8 = 0
+    let rows: Vec<Vec<str>> = []
+    let row: Vec<str> = []
+    let cell_buf = std.bytes.Bytes.new()
+    let in_tc: bool = false
+
+    loop {
+        let tok = xml_next(xml, mut cur)
+        if tok.kind == .Done {
+            break
+        }
+        let lname = local_name(xml[tok.name_start..tok.name_end])
+        if tok.kind == .StartTag || tok.kind == .EmptyTag {
+            if bytes_eq(lname, "tbl") {
+                in_tbl = true
+                rows = []
+                row = []
+            } else if bytes_eq(lname, "tr") && in_tbl {
+                row = []
+            } else if bytes_eq(lname, "tc") && in_tbl {
+                cell_buf.clear()
+                in_tc = true
+            } else if bytes_eq(lname, "p") {
+                in_p = true
+                buf.clear()
+                heading_lvl = 0
+                is_list = false
+                list_lvl = 0
+            } else if bytes_eq(lname, "t") && in_p {
+                if tok.kind == .StartTag {
+                    in_t = true
+                }
+            } else if bytes_eq(lname, "tab") && in_p {
+                buf.push_byte('\t')
+            } else if bytes_eq(lname, "br") && in_p {
+                buf.push_byte('\n')
+            } else if bytes_eq(lname, "pStyle") && in_p {
+                if xml_attr(xml, tok, "val") is .Some((vs, ve)) {
+                    let h = docx_heading_from_style(xml[vs..ve])
+                    if h > 0 {
+                        heading_lvl = h
+                    }
+                }
+            } else if bytes_eq(lname, "numPr") && in_p {
+                is_list = true
+            } else if bytes_eq(lname, "ilvl") && in_p {
+                if xml_attr(xml, tok, "val") is .Some((vs, ve)) {
+                    if parse_u64_ascii(xml[vs..ve]) is .Some(v) {
+                        list_lvl = if v > 6 { 6 } else { v.to_u8() }
+                    }
+                }
+            }
+        } else if tok.kind == .EndTag {
+            if bytes_eq(lname, "t") {
+                in_t = false
+            } else if bytes_eq(lname, "p") && in_p {
+                let s = bytes_take_str(mut buf)
+                let trimmed = s.trim()
+                if in_tc {
+                    if !trimmed.is_empty() {
+                        if !cell_buf.is_empty() {
+                            cell_buf.push_byte(' ')
+                        }
+                        cell_buf.push_str(trimmed)
+                    }
+                } else if !trimmed.is_empty() {
+                    if heading_lvl > 0 {
+                        blocks.push(block_heading(heading_lvl, trimmed))
+                    } else if is_list {
+                        blocks.push(block_list_item(list_lvl, trimmed))
+                    } else {
+                        blocks.push(block_paragraph(trimmed))
+                    }
+                }
+                in_p = false
+                in_t = false
+            } else if bytes_eq(lname, "tc") && in_tbl && in_tc {
+                let s = bytes_take_str(mut cell_buf)
+                row.push(s.trim())
+                in_tc = false
+            } else if bytes_eq(lname, "tr") && in_tbl {
+                if !row.is_empty() {
+                    rows.push(std.mem.replace(mut row, []))
+                }
+            } else if bytes_eq(lname, "tbl") && in_tbl {
+                if !rows.is_empty() {
+                    blocks.push(block_table(std.mem.replace(mut rows, [])))
+                }
+                in_tbl = false
+            }
+        } else if tok.kind == .Text && in_t {
+            push_xml_unescaped(mut buf, xml[tok.name_start..tok.name_end])
+        }
+    }
+
+    let pages: Vec<Page> = [Page { index: 1, confidence: 100, blocks: move blocks, flags: [] }]
+    Document { source: source.clone(), format: "docx", pages: move pages }
+}
+
+pub fn parse_docx(data: [u8], source: str) -> Document fails { ReadError } {
+    let entries = zip_index(data)?
+    let .Some(idx) = zip_find(data, entries, "word/document.xml") else {
+        fail .InvalidArchive
+    }
+    let scratch = std.compress.deflate.InflateScratch.new()
+    let raw: Vec<u8> = []
+    zip_extract_into(data, entries[idx], mut scratch, mut raw)?
+    parse_docx_xml(raw, source)
+}
+
+// Parse OOXML slide number from "ppt/slides/slide12.xml" -> Some(12).
+fn slide_number(name: [u8]) -> Option<u64> {
+    let prefix = "ppt/slides/slide"
+    let suffix = ".xml"
+    if name.len() <= prefix.len() + suffix.len() {
+        return .None
+    }
+    if !bytes_eq(name[0..prefix.len()], prefix) {
+        return .None
+    }
+    let end = name.len() - suffix.len()
+    if !bytes_eq(name[end..name.len()], suffix) {
+        return .None
+    }
+    parse_u64_ascii(name[prefix.len()..end])
+}
+
+// Parse OOXML sheet number from "xl/worksheets/sheet3.xml" -> Some(3).
+fn sheet_number(name: [u8]) -> Option<u64> {
+    let prefix = "xl/worksheets/sheet"
+    let suffix = ".xml"
+    if name.len() <= prefix.len() + suffix.len() {
+        return .None
+    }
+    if !bytes_eq(name[0..prefix.len()], prefix) {
+        return .None
+    }
+    let end = name.len() - suffix.len()
+    if !bytes_eq(name[end..name.len()], suffix) {
+        return .None
+    }
+    parse_u64_ascii(name[prefix.len()..end])
+}
+
+@derive(Copy)
+struct IndexedEntry {
+    num: u64,
+    zip_idx: u64,
+}
+
+fn parse_pptx_slide(xml: [u8], page_num: u64) -> Page {
+    let cur = xml_cursor_new()
+    let blocks: Vec<Block> = []
+    let buf = std.bytes.Bytes.new()
+    let in_p: bool = false
+    let in_t: bool = false
+    let in_tbl: bool = false
+    let in_tc: bool = false
+    let rows: Vec<Vec<str>> = []
+    let row: Vec<str> = []
+    let cell_buf = std.bytes.Bytes.new()
+    let first_text: bool = true
+
+    loop {
+        let tok = xml_next(xml, mut cur)
+        if tok.kind == .Done {
+            break
+        }
+        let lname = local_name(xml[tok.name_start..tok.name_end])
+        if tok.kind == .StartTag || tok.kind == .EmptyTag {
+            if bytes_eq(lname, "tbl") {
+                in_tbl = true
+                rows = []
+                row = []
+            } else if bytes_eq(lname, "tr") && in_tbl {
+                row = []
+            } else if bytes_eq(lname, "tc") && in_tbl {
+                cell_buf.clear()
+                in_tc = true
+            } else if bytes_eq(lname, "p") {
+                in_p = true
+                buf.clear()
+            } else if bytes_eq(lname, "t") && in_p && tok.kind == .StartTag {
+                in_t = true
+            } else if bytes_eq(lname, "br") && in_p {
+                buf.push_byte('\n')
+            }
+        } else if tok.kind == .EndTag {
+            if bytes_eq(lname, "t") {
+                in_t = false
+            } else if bytes_eq(lname, "p") && in_p {
+                let s = bytes_take_str(mut buf)
+                let trimmed = s.trim()
+                if in_tc {
+                    if !trimmed.is_empty() {
+                        if !cell_buf.is_empty() {
+                            cell_buf.push_byte(' ')
+                        }
+                        cell_buf.push_str(trimmed)
+                    }
+                } else if !trimmed.is_empty() {
+                    if first_text {
+                        blocks.push(block_heading(2, trimmed))
+                        first_text = false
+                    } else {
+                        blocks.push(block_paragraph(trimmed))
+                    }
+                }
+                in_p = false
+                in_t = false
+            } else if bytes_eq(lname, "tc") && in_tbl && in_tc {
+                let s = bytes_take_str(mut cell_buf)
+                row.push(s.trim())
+                in_tc = false
+            } else if bytes_eq(lname, "tr") && in_tbl {
+                if !row.is_empty() {
+                    rows.push(std.mem.replace(mut row, []))
+                }
+            } else if bytes_eq(lname, "tbl") && in_tbl {
+                if !rows.is_empty() {
+                    blocks.push(block_table(std.mem.replace(mut rows, [])))
+                }
+                in_tbl = false
+            }
+        } else if tok.kind == .Text && in_t {
+            push_xml_unescaped(mut buf, xml[tok.name_start..tok.name_end])
+        }
+    }
+    Page { index: page_num, confidence: 100, blocks: move blocks, flags: [] }
+}
+
+pub fn parse_pptx(data: [u8], source: str) -> Document fails { ReadError } {
+    let entries = zip_index(data)?
+    let slides: Vec<IndexedEntry> = []
+    for i in 0..entries.len() {
+        let e = entries[i]
+        if slide_number(data[e.name_start..e.name_end]) is .Some(num) {
+            slides.push(IndexedEntry { num: num, zip_idx: i })
+        }
+    }
+    slides.sort_by { a, b =>
+        if a.num < b.num { .Less } else if a.num > b.num { .Greater } else { .Equal }
+    }
+    let scratch = std.compress.deflate.InflateScratch.new()
+    let raw: Vec<u8> = []
+    let pages: Vec<Page> = Vec.with_capacity<Page>(slides.len())
+    for i in 0..slides.len() {
+        let s = slides[i]
+        zip_extract_into(data, entries[s.zip_idx], mut scratch, mut raw)?
+        pages.push(parse_pptx_slide(raw, s.num))
+    }
+    Document { source: source.clone(), format: "pptx", pages: move pages }
+}
+
+fn parse_shared_strings(xml: [u8]) -> Vec<str> {
+    let out: Vec<str> = []
+    let cur = xml_cursor_new()
+    let buf = std.bytes.Bytes.new()
+    let in_si: bool = false
+    let in_t: bool = false
+    loop {
+        let tok = xml_next(xml, mut cur)
+        if tok.kind == .Done {
+            break
+        }
+        let lname = local_name(xml[tok.name_start..tok.name_end])
+        if tok.kind == .StartTag {
+            if bytes_eq(lname, "si") {
+                in_si = true
+                buf.clear()
+            } else if bytes_eq(lname, "t") && in_si {
+                in_t = true
+            }
+        } else if tok.kind == .EndTag {
+            if bytes_eq(lname, "t") {
+                in_t = false
+            } else if bytes_eq(lname, "si") && in_si {
+                out.push(bytes_take_str(mut buf))
+                in_si = false
+            }
+        } else if tok.kind == .Text && in_t {
+            push_xml_unescaped(mut buf, xml[tok.name_start..tok.name_end])
+        }
+    }
+    out
+}
+
+fn col_letters_to_index(cell_ref: [u8]) -> u64 {
+    let col: u64 = 0
+    let found: bool = false
+    for i in 0..cell_ref.len() {
+        let c = cell_ref[i]
+        if c >= 'A' && c <= 'Z' {
+            col = col * 26 + (c - 'A' + 1).to_u64()
+            found = true
+        } else if c >= 'a' && c <= 'z' {
+            col = col * 26 + (c - 'a' + 1).to_u64()
+            found = true
+        } else {
+            break
+        }
+    }
+    if found && col > 0 { col - 1 } else { 0 }
+}
+
+fn parse_xlsx_sheet(xml: [u8], shared: [str], page_num: u64) -> Page {
+    let cur = xml_cursor_new()
+    let rows: Vec<Vec<str>> = []
+    let row: Vec<str> = []
+    let buf = std.bytes.Bytes.new()
+    let in_row: bool = false
+    let in_cell: bool = false
+    let in_val: bool = false
+    let in_inline_t: bool = false
+    let cell_type_shared: bool = false
+    let cell_type_inline: bool = false
+    let col_idx: u64 = 0
+
+    loop {
+        let tok = xml_next(xml, mut cur)
+        if tok.kind == .Done {
+            break
+        }
+        let lname = local_name(xml[tok.name_start..tok.name_end])
+        if tok.kind == .StartTag || tok.kind == .EmptyTag {
+            if bytes_eq(lname, "row") {
+                in_row = true
+                row = []
+                col_idx = 0
+            } else if bytes_eq(lname, "c") && in_row {
+                in_cell = true
+                buf.clear()
+                cell_type_shared = false
+                cell_type_inline = false
+                if xml_attr(xml, tok, "r") is .Some((vs, ve)) {
+                    col_idx = col_letters_to_index(xml[vs..ve])
+                } else {
+                    col_idx = row.len()
+                }
+                if xml_attr(xml, tok, "t") is .Some((vs, ve)) {
+                    let t = xml[vs..ve]
+                    if bytes_eq(t, "s") {
+                        cell_type_shared = true
+                    } else if bytes_eq(t, "inlineStr") {
+                        cell_type_inline = true
+                    }
+                }
+                if tok.kind == .EmptyTag {
+                    in_cell = false
+                }
+            } else if bytes_eq(lname, "v") && in_cell && tok.kind == .StartTag {
+                in_val = true
+            } else if bytes_eq(lname, "t") && in_cell && cell_type_inline && tok.kind == .StartTag {
+                in_inline_t = true
+            }
+        } else if tok.kind == .EndTag {
+            if bytes_eq(lname, "v") {
+                in_val = false
+            } else if bytes_eq(lname, "t") {
+                in_inline_t = false
+            } else if bytes_eq(lname, "c") && in_cell {
+                let text = if cell_type_shared {
+                    let idx_bytes = buf.view_of()
+                    if parse_u64_ascii(idx_bytes) is .Some(si) {
+                        if si < shared.len() { shared[si].clone() } else { "" }
+                    } else {
+                        ""
+                    }
+                } else {
+                    bytes_take_str(mut buf)
+                }
+                buf.clear()
+                if row.len() < col_idx {
+                    row.reserve(col_idx - row.len())
+                }
+                while row.len() < col_idx {
+                    row.push("")
+                }
+                row.push(move text)
+                in_cell = false
+                in_val = false
+                in_inline_t = false
+            } else if bytes_eq(lname, "row") && in_row {
+                if !row.is_empty() {
+                    rows.push(std.mem.replace(mut row, []))
+                }
+                in_row = false
+            }
+        } else if tok.kind == .Text && (in_val || in_inline_t) {
+            push_xml_unescaped(mut buf, xml[tok.name_start..tok.name_end])
+        }
+    }
+
+    let blocks: Vec<Block> = []
+    if !rows.is_empty() {
+        blocks.push(block_table(move rows))
+    }
+    Page { index: page_num, confidence: 100, blocks: move blocks, flags: [] }
+}
+
+pub fn parse_xlsx(data: [u8], source: str) -> Document fails { ReadError } {
+    let entries = zip_index(data)?
+    let scratch = std.compress.deflate.InflateScratch.new()
+    let raw: Vec<u8> = []
+    let shared: Vec<str> = []
+    if zip_find(data, entries, "xl/sharedStrings.xml") is .Some(ss_idx) {
+        zip_extract_into(data, entries[ss_idx], mut scratch, mut raw)?
+        shared = parse_shared_strings(raw)
+    }
+    let sheets: Vec<IndexedEntry> = []
+    for i in 0..entries.len() {
+        let e = entries[i]
+        if sheet_number(data[e.name_start..e.name_end]) is .Some(num) {
+            sheets.push(IndexedEntry { num: num, zip_idx: i })
+        }
+    }
+    sheets.sort_by { a, b =>
+        if a.num < b.num { .Less } else if a.num > b.num { .Greater } else { .Equal }
+    }
+    let pages: Vec<Page> = Vec.with_capacity<Page>(sheets.len())
+    for i in 0..sheets.len() {
+        let s = sheets[i]
+        zip_extract_into(data, entries[s.zip_idx], mut scratch, mut raw)?
+        pages.push(parse_xlsx_sheet(raw, shared, s.num))
+    }
+    Document { source: source.clone(), format: "xlsx", pages: move pages }
+}
