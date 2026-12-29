@@ -69,9 +69,24 @@ fn cmap_next_token(data: [u8], pos: u64) -> Option<(PdfSpan, u64)> {
     if c == '[' || c == ']' {
         return .Some((PdfSpan { start: i, end: i + 1 }, i + 1))
     }
+    if c == '(' {
+        let e = pdf_skip_obj(data, i)
+        if e <= i { e = i + 1 }
+        return .Some((PdfSpan { start: i, end: e }, e))
+    }
+    if c == '/' {
+        let e = i + 1
+        while e < n && !pdf_is_ws(data[e]) && !pdf_is_delim(data[e]) {
+            e += 1
+        }
+        return .Some((PdfSpan { start: i, end: e }, e))
+    }
     let e = i
     while e < n && !pdf_is_ws(data[e]) && !pdf_is_delim(data[e]) {
         e += 1
+    }
+    if e == i {
+        e = i + 1
     }
     .Some((PdfSpan { start: i, end: e }, e))
 }

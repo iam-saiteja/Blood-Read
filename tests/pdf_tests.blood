@@ -198,3 +198,61 @@ test "pdf flags scanned image-only page with low confidence" {
     assert doc.pages[0].confidence < 50
     assert doc.pages[0].flags.contains("scanned")
 }
+
+test "pdf recurses into form xobjects and ignores rotated watermarks" {
+    let form_stream = "BT /F1 11 Tf 1 0 0 1 10 10 Tm (Inside form) Tj ET"
+    let page_stream = "q 1 0 0 1 70 690 cm /Fm1 Do Q q 0 1 -1 0 20 300 cm BT /F1 20 Tf (DRAFT WATERMARK) Tj ET Q BT /F1 11 Tf 1 0 0 1 70 660 Tm (Body text) Tj ET"
+    let pdf = build_pdf([
+        pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+        pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> /XObject << /Fm1 5 0 R >> >> /Contents 6 0 R >>"),
+        pdf_plain_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        PdfObjDef { body: "<< /Type /XObject /Subtype /Form /BBox [0 0 200 50] /Length 49 >>", stream_bytes: std.bytes.of_str(form_stream), compress: false, has_stream: false },
+        pdf_stream_obj(page_stream, false),
+    ])
+    // Replace obj 5 with proper form stream by assembling directly for exact /Subtype /Form header.
+    let _unused = pdf
+    let form_hdr = "<< /Type /XObject /Subtype /Form /BBox [0 0 200 50] /Length ${form_stream.len()} >>\nstream\n$form_stream\nendstream"
+    let pdf2 = build_pdf([
+        pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+        pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> /XObject << /Fm1 5 0 R >> >> /Contents 6 0 R >>"),
+        pdf_plain_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        pdf_plain_obj(form_hdr),
+        pdf_stream_obj(page_stream, false),
+    ])
+    let doc = parse_bytes(pdf2, "form.pdf")?
+    let md = to_markdown(doc)
+    assert md.contains("Inside form")
+    assert md.contains("Body text")
+    assert !md.contains("DRAFT WATERMARK")
+}
+
+test "pdf extracts booktabs horizontal-rule-only table" {
+    let stream = """
+50 700 m 360 700 l S
+50 680 m 360 680 l S
+50 640 m 360 640 l S
+BT
+/F1 10 Tf 1 0 0 1 60 686 Tm (Model) Tj
+/F1 10 Tf 1 0 0 1 240 686 Tm (BLEU) Tj
+/F1 10 Tf 1 0 0 1 60 666 Tm (Transformer) Tj
+/F1 10 Tf 1 0 0 1 240 666 Tm (28.4) Tj
+/F1 10 Tf 1 0 0 1 60 650 Tm (ByteNet) Tj
+/F1 10 Tf 1 0 0 1 240 650 Tm (23.75) Tj
+ET
+"""
+    let pdf = build_pdf([
+        pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+        pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"),
+        pdf_plain_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        pdf_stream_obj(stream, false),
+    ])
+    let doc = parse_bytes(pdf, "booktabs.pdf")?
+    let md = to_markdown(doc)
+    assert md.contains("| Model | BLEU |\n")
+    assert md.contains("| --- | --- |\n")
+    assert md.contains("| Transformer | 28.4 |\n")
+    assert md.contains("| ByteNet | 23.75 |\n")
+}

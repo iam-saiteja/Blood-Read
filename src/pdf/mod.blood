@@ -12,10 +12,19 @@ fn load_font(data: [u8], mut doc: PdfDoc, font_obj_num: u64, font_name: str, mut
     if ro.start >= ro.end || fbytes[ro.start] != '<' {
         return info
     }
-    // Check BaseFont for bold heuristic.
+    // Check BaseFont for bold heuristic (covers Type1, TrueType, LaTeX CMBX/CMSSBX, Nimbus Medi).
     if pdf_dict_get(fbytes, ro.start, "BaseFont") is .Some(bfsp) {
         let bf = fbytes[bfsp.start..bfsp.end]
-        if find_bytes(bf, "Bold", 0, bf.len()).is_some() || find_bytes(bf, "Black", 0, bf.len()).is_some() || find_bytes(bf, "Heavy", 0, bf.len()).is_some() || find_bytes(bf, "Semibold", 0, bf.len()).is_some() {
+        if find_bytes(bf, "Bold", 0, bf.len()).is_some()
+            || find_bytes(bf, "Black", 0, bf.len()).is_some()
+            || find_bytes(bf, "Heavy", 0, bf.len()).is_some()
+            || find_bytes(bf, "Semibold", 0, bf.len()).is_some()
+            || find_bytes(bf, "Demi", 0, bf.len()).is_some()
+            || find_bytes(bf, "Medi", 0, bf.len()).is_some()
+            || find_bytes(bf, "CMBX", 0, bf.len()).is_some()
+            || find_bytes(bf, "CMSSBX", 0, bf.len()).is_some()
+            || find_bytes(bf, "CMBSY", 0, bf.len()).is_some()
+            || find_bytes(bf, "SFBX", 0, bf.len()).is_some() {
             info.is_bold = true
         }
     }
@@ -271,6 +280,130 @@ fn walk_pages(
     }
 }
 
+fn load_page_xobjects(
+    data: [u8],
+    mut doc: PdfDoc,
+    res_obj_num: Option<u64>,
+    res_inline: Option<(u64, bool, u64)>,
+    mut scratch: std.compress.deflate.InflateScratch,
+) -> (Map<str, u64>, Set<str>) {
+    let xmap: Map<str, u64> = Map.new()
+    let form_names: Set<str> = Set.new()
+    let refs: Vec<(str, u64)> = []
+    let xdict_ref: Option<u64> = .None
+    if res_obj_num is .Some(rn) {
+        if pdf_resolve(data, mut doc, rn, mut scratch) is .Some(ro) {
+            let rb = pdf_obj_bytes(data, doc, ro)
+            if ro.start < ro.end && rb[ro.start] == '<' {
+                if pdf_dict_get(rb, ro.start, "XObject") is .Some(xsp) {
+                    if pdf_as_ref(rb, xsp) is .Some(xr) {
+                        xdict_ref = .Some(xr)
+                    } else if xsp.start < xsp.end && rb[xsp.start] == '<' {
+                        collect_font_dict_refs(rb, xsp.start, mut refs)
+                    }
+                }
+            }
+        }
+    } else if res_inline is .Some((rs, in_stm, stm_id)) {
+        let rb: [u8] = if in_stm {
+            if doc.objstm_cache.get_view(stm_id) is .Some(v) { v.view_of() } else { data }
+        } else {
+            data
+        }
+        if rs < rb.len() && rb[rs] == '<' {
+            if pdf_dict_get(rb, rs, "XObject") is .Some(xsp) {
+                if pdf_as_ref(rb, xsp) is .Some(xr) {
+                    xdict_ref = .Some(xr)
+                } else if xsp.start < xsp.end && rb[xsp.start] == '<' {
+                    collect_font_dict_refs(rb, xsp.start, mut refs)
+                }
+            }
+        }
+    }
+    if xdict_ref is .Some(xr) {
+        if pdf_resolve(data, mut doc, xr, mut scratch) is .Some(xro) {
+            let xb = pdf_obj_bytes(data, doc, xro)
+            if xro.start < xro.end && xb[xro.start] == '<' {
+                collect_font_dict_refs(xb, xro.start, mut refs)
+            }
+        }
+    }
+    for i in 0..refs.len() {
+        let name = refs[i].0.clone()
+        let obj_num = refs[i].1
+        if pdf_resolve(data, mut doc, obj_num, mut scratch) is .Some(xo) {
+            if !xo.in_stm && xo.start < xo.end && data[xo.start] == '<' {
+                if pdf_dict_get(data, xo.start, "Subtype") is .Some(ssp) {
+                    if bytes_eq(data[ssp.start..ssp.end], "/Form") {
+                        form_names.insert(name.clone())
+                        xmap.insert(move name, obj_num)
+                    }
+                }
+            }
+        }
+    }
+    (move xmap, move form_names)
+}
+
+fn read_form_matrix(data: [u8], dict_start: u64) -> Affine {
+    if pdf_dict_get(data, dict_start, "Matrix") is .Some(msp) {
+        let it = pdf_array_items(data, msp)
+        if it.len() >= 6 {
+            if pdf_read_num(data, it[0].start) is .Some((a, _)) {
+                if pdf_read_num(data, it[1].start) is .Some((b, _)) {
+                    if pdf_read_num(data, it[2].start) is .Some((c, _)) {
+                        if pdf_read_num(data, it[3].start) is .Some((d, _)) {
+                            if pdf_read_num(data, it[4].start) is .Some((e, _)) {
+                                if pdf_read_num(data, it[5].start) is .Some((f, _)) {
+                                    return Affine { a: a, b: b, c: c, d: d, e: e, f: f }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    affine_id()
+}
+
+fn run_stream_with_xobjects(
+    data: [u8],
+    mut doc: PdfDoc,
+    stream: [u8],
+    fonts: [FontInfo],
+    mut fmap: Map<str, u64>,
+    xmap: Map<str, u64>,
+    form_names: Set<str>,
+    init_ctm: Affine,
+    depth: u64,
+    mut scratch: std.compress.deflate.InflateScratch,
+    mut out: PdfPageRaw,
+) {
+    let calls: Vec<(str, Affine)> = []
+    interpret_content_stream(stream, fonts, mut fmap, form_names, mut calls, mut out, init_ctm)
+    if depth >= 6 || calls.is_empty() {
+        return
+    }
+    let child_buf: Vec<u8> = []
+    for i in 0..calls.len() {
+        let xname = calls[i].0.clone()
+        let call_ctm = calls[i].1
+        if xmap.lookup(xname) is .Some(xobj_num) {
+            if pdf_resolve(data, mut doc, xobj_num, mut scratch) is .Some(xo) {
+                if !xo.in_stm {
+                    let fmat = read_form_matrix(data, xo.start)
+                    let next_ctm = affine_mul(fmat, call_ctm)
+                    pdf_decode_stream(data, xo.start, mut scratch, mut child_buf) catch {
+                        _ => continue,
+                    }
+                    run_stream_with_xobjects(data, mut doc, child_buf, fonts, mut fmap, xmap.clone(), form_names.clone(), next_ctm, depth + 1, mut scratch, mut out)
+                }
+            }
+        }
+    }
+}
+
 pub fn parse_pdf(data: [u8], source: str) -> Document fails { ReadError } {
     let scratch = std.compress.deflate.InflateScratch.new()
     let doc = pdf_open(data, mut scratch)?
@@ -329,13 +462,14 @@ pub fn parse_pdf(data: [u8], source: str) -> Document fails { ReadError } {
             }
         }
         let (fonts, fmap) = load_page_fonts(data, mut doc, res_ref, res_inline, mut scratch)
+        let (xmap, form_names) = load_page_xobjects(data, mut doc, res_ref, res_inline, mut scratch)
         for k in 0..content_refs.len() {
             if pdf_resolve(data, mut doc, content_refs[k], mut scratch) is .Some(cro) {
                 if !cro.in_stm {
                     pdf_decode_stream(data, cro.start, mut scratch, mut stream_buf) catch {
                         _ => continue,
                     }
-                    interpret_content_stream(stream_buf, fonts, mut fmap, mut raw, affine_id())
+                    run_stream_with_xobjects(data, mut doc, stream_buf, fonts, mut fmap, xmap.clone(), form_names.clone(), affine_id(), 0, mut scratch, mut raw)
                 }
             }
         }

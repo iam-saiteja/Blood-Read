@@ -24,6 +24,7 @@ pub struct PdfDoc {
     pub root_obj: u64,
     pub objstm_cache: Map<u64, Vec<u8>>,
     pub objstm_index: Map<u64, Vec<(u64, u64)>>,
+    pub repaired: bool,
 }
 
 pub fn pdf_is_ws(c: u8) -> bool {
@@ -221,6 +222,9 @@ pub fn pdf_skip_obj(data: [u8], pos: u64) -> u64 {
             }
         }
     }
+    if j == i {
+        return i + 1
+    }
     j
 }
 
@@ -246,6 +250,9 @@ pub fn pdf_dict_get(data: [u8], dict_start: u64, key: [u8]) -> Option<PdfSpan> {
         }
         let vs = pdf_skip_ws(data, after_k)
         let ve = pdf_skip_obj(data, vs)
+        if ve <= vs {
+            return .None
+        }
         if bytes_eq(data[kspan.start..kspan.end], key) {
             return .Some(PdfSpan { start: vs, end: ve })
         }
@@ -535,7 +542,14 @@ pub fn pdf_decode_stream(
             fail .Malformed
         }
         body_end = es
-        while body_end > body_start && (data[body_end - 1] == '\n' || data[body_end - 1] == '\r') {
+        // Strip at most ONE PDF EOL marker preceding `endstream` — a greedy loop
+        // would corrupt valid zlib streams whose Adler-32 ends in 0x0A or 0x0D!
+        if body_end > body_start && data[body_end - 1] == '\n' {
+            body_end -= 1
+            if body_end > body_start && data[body_end - 1] == '\r' {
+                body_end -= 1
+            }
+        } else if body_end > body_start && data[body_end - 1] == '\r' {
             body_end -= 1
         }
     }
@@ -837,6 +851,7 @@ pub fn pdf_open(data: [u8], mut scratch: std.compress.deflate.InflateScratch) ->
         root_obj: root_obj,
         objstm_cache: Map.new(),
         objstm_index: Map.new(),
+        repaired: false,
     }
 }
 
@@ -888,16 +903,58 @@ fn ensure_objstm(data: [u8], mut doc: PdfDoc, stm_id: u64, mut scratch: std.comp
     true
 }
 
+// Force-overwrite xref offsets by scanning `N G obj` linearly (used when a PDF's xref is corrupt/shifted).
+fn repair_xrefs_by_scan(data: [u8], mut xrefs: Map<u64, XrefEntry>) {
+    let n = data.len()
+    let i: u64 = 0
+    while i + 5 < n {
+        if data[i] >= '0' && data[i] <= '9' && (i == 0 || pdf_is_ws(data[i - 1])) {
+            if pdf_read_u64(data, i) is .Some((obj_num, p1)) {
+                if pdf_read_u64(data, p1) is .Some((gen, p2)) {
+                    let p3 = pdf_skip_ws(data, p2)
+                    if p3 + 3 <= n && bytes_eq(data[p3..(p3 + 3)], "obj") && (p3 + 3 >= n || pdf_is_ws(data[p3 + 3]) || pdf_is_delim(data[p3 + 3])) {
+                        xrefs.insert(obj_num, XrefEntry { kind: 1, field1: i, field2: gen })
+                        i = p3 + 3
+                        continue
+                    }
+                }
+            }
+        }
+        i += 1
+    }
+}
+
 pub fn pdf_resolve(data: [u8], mut doc: PdfDoc, obj_num: u64, mut scratch: std.compress.deflate.InflateScratch) -> Option<ResolvedObj> {
-    let .Some(entry) = doc.xrefs.lookup(obj_num) else { return .None }
+    let .Some(entry) = doc.xrefs.lookup(obj_num) else {
+        if !doc.repaired {
+            doc.repaired = true
+            repair_xrefs_by_scan(data, mut doc.xrefs)
+            return pdf_resolve(data, mut doc, obj_num, mut scratch)
+        }
+        return .None
+    }
     if entry.kind == 1 {
-        let .Some((_, p1)) = pdf_read_u64(data, entry.field1) else { return .None }
-        let .Some((_, p2)) = pdf_read_u64(data, p1) else { return .None }
-        let p3 = pdf_skip_ws(data, p2)
-        if p3 + 3 > data.len() || !bytes_eq(data[p3..(p3 + 3)], "obj") {
+        let valid: bool = false
+        let s: u64 = 0
+        if pdf_read_u64(data, entry.field1) is .Some((actual_num, p1)) {
+            if actual_num == obj_num {
+                if pdf_read_u64(data, p1) is .Some((_, p2)) {
+                    let p3 = pdf_skip_ws(data, p2)
+                    if p3 + 3 <= data.len() && bytes_eq(data[p3..(p3 + 3)], "obj") {
+                        s = pdf_skip_ws(data, p3 + 3)
+                        valid = true
+                    }
+                }
+            }
+        }
+        if !valid {
+            if !doc.repaired {
+                doc.repaired = true
+                repair_xrefs_by_scan(data, mut doc.xrefs)
+                return pdf_resolve(data, mut doc, obj_num, mut scratch)
+            }
             return .None
         }
-        let s = pdf_skip_ws(data, p3 + 3)
         let e = pdf_skip_obj(data, s)
         return .Some(ResolvedObj { in_stm: false, stm_id: 0, start: s, end: e })
     }

@@ -1,13 +1,12 @@
 namespace bloodread
 
 // PDF layout solver:
-//   1. Line grouping           O(n log n)
-//   2. Repeating header/footer O(total_lines)
-//   3. Ruled table solver      O(r log r + l)
-//   4. XY-cut multi-column     O(n log n) avg
-//   5. Borderless table detect O(l)
-//   6. Heading/list/paragraph  O(l)
-//   7. Per-page confidence     O(1)
+//   1. Rotated watermark filter + baseline snapping  O(n log n)
+//   2. Repeating header/footer stripping              O(total_lines)
+//   3. Multi-table solver (ruled + booktabs H-rule)   O(r log r + l log l)
+//   4. Recursive XY-cut multi-column reading order    O(n log n) avg
+//   5. Heading / list / hyphen-dewrap paragraphs      O(l)
+//   6. Per-page confidence & Tier-1 routing flags     O(1)
 
 pub struct LayoutLine {
     pub x0: f64,
@@ -23,15 +22,44 @@ fn f64_abs(x: f64) -> f64 {
     if x < 0.0 { 0.0 - x } else { x }
 }
 
-// Merge raw TextSpans into horizontal LayoutLines. O(n log n).
+fn clone_line(l: LayoutLine) -> LayoutLine {
+    LayoutLine {
+        x0: l.x0,
+        y0: l.y0,
+        x1: l.x1,
+        y1: l.y1,
+        font_size: l.font_size,
+        is_bold: l.is_bold,
+        text: l.text.clone(),
+    }
+}
+
+// Merge raw TextSpans into horizontal LayoutLines, snapping inline superscripts/citations.
+// Filters rotated watermark text (e.g. vertical arXiv stamps). O(n log n).
 pub fn group_spans_to_lines(mut spans: Vec<TextSpan>) -> Vec<LayoutLine> {
     if spans.is_empty() {
         return []
     }
-    spans.sort_by { a, b =>
-        let dy = b.y0 - a.y0
-        if f64_abs(dy) > 2.5 {
-            if dy < 0.0 { .Less } else { .Greater }
+    let flat: Vec<TextSpan> = Vec.with_capacity<TextSpan>(spans.len())
+    for i in 0..spans.len() {
+        let s = spans[i]
+        if !s.rotated {
+            flat.push(TextSpan {
+                x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y1,
+                font_size: s.font_size, is_bold: s.is_bold, rotated: false, text: s.text.clone(),
+            })
+        }
+    }
+    if flat.is_empty() {
+        return []
+    }
+    // Sort in coarse 4pt vertical bands top-down, then left-to-right.
+    // This keeps inline superscripts/citations/subscripts right next to their host word.
+    flat.sort_by { a, b =>
+        let band_a: i64 = (a.y0 / 4.0 + 0.5).to_i64()
+        let band_b: i64 = (b.y0 / 4.0 + 0.5).to_i64()
+        if band_a != band_b {
+            if band_b < band_a { .Less } else { .Greater }
         } else if a.x0 < b.x0 {
             .Less
         } else if a.x0 > b.x0 {
@@ -42,7 +70,7 @@ pub fn group_spans_to_lines(mut spans: Vec<TextSpan>) -> Vec<LayoutLine> {
     }
     let lines: Vec<LayoutLine> = []
     let buf = std.bytes.Bytes.new()
-    let cur = spans[0]
+    let cur = flat[0]
     let lx0 = cur.x0
     let ly0 = cur.y0
     let lx1 = cur.x1
@@ -51,22 +79,27 @@ pub fn group_spans_to_lines(mut spans: Vec<TextSpan>) -> Vec<LayoutLine> {
     let lbold = cur.is_bold
     buf.push_str(cur.text)
 
-    for i in 1..spans.len() {
-        let s = spans[i]
-        let same_row = f64_abs(s.y0 - ly0) <= (if lfs > s.font_size { lfs } else { s.font_size }) * 0.45
+    for i in 1..flat.len() {
+        let s = flat[i]
+        let ref_fs = if lfs > s.font_size { lfs } else { s.font_size }
+        let same_row = f64_abs(s.y0 - ly0) <= ref_fs * 0.55
         let gap = s.x0 - lx1
-        // Split very wide horizontal gaps (> 2.2 * font_size) so multi-column text
-        // on the same Y coordinate stays separate for XY-cut and table solvers!
-        let same_chunk = gap <= lfs * 2.2 && gap >= (0.0 - lfs * 1.5)
+        // Split horizontal gaps >= 0.85 * ref_fs so table cells & columns stay distinct
+        // while normal inter-word spaces (~0.25-0.45 * ref_fs) merge seamlessly.
+        let same_chunk = gap <= ref_fs * 0.85 && gap >= (0.0 - ref_fs * 1.5)
         if same_row && same_chunk {
-            if gap > lfs * 0.16 && !buf.is_empty() && buf.byte(buf.len() - 1) != ' ' && !s.text.starts_with(" ") {
+            if gap > ref_fs * 0.16 && !buf.is_empty() && buf.byte(buf.len() - 1) != ' ' && !s.text.starts_with(" ") {
                 buf.push_byte(' ')
             }
             buf.push_str(s.text)
             if s.x1 > lx1 { lx1 = s.x1 }
             if s.y1 > ly1 { ly1 = s.y1 }
             if s.x0 < lx0 { lx0 = s.x0 }
-            if s.font_size > lfs { lfs = s.font_size }
+            // Anchor baseline to the larger (host) font so superscripts don't drift it.
+            if s.font_size > lfs {
+                lfs = s.font_size
+                ly0 = s.y0
+            }
             if s.is_bold { lbold = true }
         } else {
             let t = bytes_take_str(mut buf).trim()
@@ -89,7 +122,6 @@ pub fn group_spans_to_lines(mut spans: Vec<TextSpan>) -> Vec<LayoutLine> {
     lines
 }
 
-// Cluster nearly-equal sorted coordinates within `tol`. O(k log k).
 fn cluster_coords(mut vals: Vec<f64>, tol: f64) -> Vec<f64> {
     if vals.is_empty() {
         return []
@@ -124,105 +156,211 @@ struct RuledTable {
     rows: Vec<Vec<str>>,
 }
 
-// Detect one primary axis-aligned ruled grid from vector lines.
-// Returns (tables, remaining_lines). O(r log r + l * (rows + cols)).
-fn extract_ruled_tables(rules: [RuleSeg], spans: [LayoutLine]) -> (Vec<RuledTable>, Vec<LayoutLine>) {
-    let hy: Vec<f64> = []
-    let vx: Vec<f64> = []
+// Infer column boundaries inside a band of lines via sweep-line X-projection gaps. O(k log k).
+fn infer_col_splits(band: [LayoutLine], tx0: f64, tx1: f64) -> Vec<f64> {
+    let cuts: Vec<f64> = [tx0]
+    if band.len() < 4 {
+        cuts.push(tx1)
+        return cuts
+    }
+    let idxs: Vec<u64> = Vec.with_capacity<u64>(band.len())
+    for i in 0..band.len() { idxs.push(i) }
+    idxs.sort_by { a, b =>
+        let xa = band[a].x0
+        let xb = band[b].x0
+        if xa < xb { .Less } else if xa > xb { .Greater } else { .Equal }
+    }
+    let max_right = band[idxs[0]].x1
+    for i in 1..idxs.len() {
+        let l = band[idxs[i]]
+        let gap = l.x0 - max_right
+        if gap >= 8.0 {
+            cuts.push((max_right + l.x0) * 0.5)
+        }
+        if l.x1 > max_right {
+            max_right = l.x1
+        }
+    }
+    cuts.push(tx1)
+    cuts
+}
+
+// Cluster horizontal rules by X-overlap + Y proximity so multiple tables per page stay separate.
+// Supports both full grids (H + V rules) and booktabs-style H-rule-only tables!
+fn extract_tables(rules: [RuleSeg], lines: [LayoutLine]) -> (Vec<RuledTable>, Vec<LayoutLine>) {
+    let h_rules: Vec<RuleSeg> = []
+    let v_rules: Vec<RuleSeg> = []
     for i in 0..rules.len() {
         let r = rules[i]
         if r.horiz {
-            if r.x1 - r.x0 >= 40.0 {
-                hy.push(r.y0)
+            if r.x1 - r.x0 >= 60.0 {
+                h_rules.push(r)
             }
-        } else if r.y1 - r.y0 >= 18.0 {
-            vx.push(r.x0)
+        } else if r.y1 - r.y0 >= 14.0 {
+            v_rules.push(r)
         }
     }
-    let ys = cluster_coords(mut hy, 4.0)
-    let xs = cluster_coords(mut vx, 4.0)
-    if ys.len() < 3 || xs.len() < 3 {
-        let keep: Vec<LayoutLine> = []
-        for i in 0..spans.len() {
-            let s = spans[i]
-            keep.push(LayoutLine { x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y1, font_size: s.font_size, is_bold: s.is_bold, text: s.text.clone() })
-        }
+    if h_rules.len() < 2 {
+        let keep: Vec<LayoutLine> = Vec.with_capacity<LayoutLine>(lines.len())
+        for i in 0..lines.len() { keep.push(clone_line(lines[i])) }
         return ([], move keep)
     }
-    // ys is ascending; table top is ys[last], bottom is ys[0].
-    let tx0 = xs[0]
-    let tx1 = xs[xs.len() - 1]
-    let ty0 = ys[0]
-    let ty1 = ys[ys.len() - 1]
-    let nrows = ys.len() - 1
-    let ncols = xs.len() - 1
-    let grid: Vec<Vec<str>> = Vec.with_capacity<Vec<str>>(nrows)
-    for _ in 0..nrows {
-        let row: Vec<str> = Vec.with_capacity<str>(ncols)
-        for _ in 0..ncols {
-            row.push("")
+    // Sort horizontal rules top-down (descending y0).
+    h_rules.sort_by { a, b =>
+        if b.y0 < a.y0 { .Less } else if b.y0 > a.y0 { .Greater } else { .Equal }
+    }
+    // Build table bands: consecutive H-rules with similar X-span and gap <= 180pt.
+    let tables: Vec<RuledTable> = []
+    let used: Vec<bool> = Vec.filled<bool>(lines.len(), false)
+    let i: u64 = 0
+    while i < h_rules.len() {
+        let bx0 = h_rules[i].x0
+        let bx1 = h_rules[i].x1
+        let by1 = h_rules[i].y0
+        let by0 = h_rules[i].y0
+        let hy_list: Vec<f64> = [h_rules[i].y0]
+        let j = i + 1
+        while j < h_rules.len() {
+            let hr = h_rules[j]
+            let ov_l = if bx0 > hr.x0 { bx0 } else { hr.x0 }
+            let ov_r = if bx1 < hr.x1 { bx1 } else { hr.x1 }
+            let x_match = (ov_r - ov_l) >= (bx1 - bx0) * 0.65
+            let y_gap = by0 - hr.y0
+            if x_match && y_gap >= 0.0 && y_gap <= 220.0 {
+                if hr.x0 < bx0 { bx0 = hr.x0 }
+                if hr.x1 > bx1 { bx1 = hr.x1 }
+                by0 = hr.y0
+                hy_list.push(hr.y0)
+                j += 1
+            } else {
+                break
+            }
         }
-        grid.push(move row)
+        i = j
+        if hy_list.len() >= 2 && by1 - by0 >= 22.0 {
+            let ys = cluster_coords(mut hy_list, 4.0)
+            // Collect vertical rules strictly inside this band.
+            let vx_list: Vec<f64> = []
+            for k in 0..v_rules.len() {
+                let vr = v_rules[k]
+                if vr.x0 >= bx0 - 4.0 && vr.x0 <= bx1 + 4.0 && vr.y1 >= by0 - 4.0 && vr.y0 <= by1 + 4.0 {
+                    vx_list.push(vr.x0)
+                }
+            }
+            let xs = cluster_coords(mut vx_list, 4.0)
+            // Gather lines strictly inside this table band.
+            let band_idxs: Vec<u64> = []
+            let band_lines: Vec<LayoutLine> = []
+            for li in 0..lines.len() {
+                if used[li] { continue }
+                let l = lines[li]
+                let cx = (l.x0 + l.x1) * 0.5
+                let cy = (l.y0 + l.y1) * 0.5
+                if cx >= bx0 - 6.0 && cx <= bx1 + 6.0 && cy >= by0 - 2.0 && cy <= by1 + 2.0 {
+                    band_idxs.push(li)
+                    band_lines.push(clone_line(l))
+                }
+            }
+            if band_lines.len() >= 2 {
+                if xs.len() >= 3 && ys.len() >= 3 {
+                    // Exact ruled grid table (H + V lines).
+                    let nrows = ys.len() - 1
+                    let ncols = xs.len() - 1
+                    let grid: Vec<Vec<str>> = Vec.with_capacity<Vec<str>>(nrows)
+                    for _ in 0..nrows {
+                        let rvec: Vec<str> = Vec.with_capacity<str>(ncols)
+                        for _ in 0..ncols { rvec.push("") }
+                        grid.push(move rvec)
+                    }
+                    let hits: u64 = 0
+                    for bi in 0..band_lines.len() {
+                        let s = band_lines[bi]
+                        let cx = (s.x0 + s.x1) * 0.5
+                        let cy = (s.y0 + s.y1) * 0.5
+                        let r_opt: Option<u64> = for r in 0..nrows {
+                            if cy >= ys[nrows - 1 - r] - 3.0 && cy <= ys[nrows - r] + 3.0 {
+                                break .Some(r)
+                            }
+                        } else { .None }
+                        let c_opt: Option<u64> = for c in 0..ncols {
+                            if cx >= xs[c] - 3.0 && cx <= xs[c + 1] + 3.0 {
+                                break .Some(c)
+                            }
+                        } else { .None }
+                        if r_opt is .Some(ri) && c_opt is .Some(ci) {
+                            let existing = grid[ri][ci].clone()
+                            grid[ri][ci] = if existing.is_empty() { s.text.clone() } else { "$existing ${s.text}" }
+                            used[band_idxs[bi]] = true
+                            hits += 1
+                        }
+                    }
+                    if hits > 0 {
+                        tables.push(RuledTable { x0: bx0, y0: by0, x1: bx1, y1: by1, rows: move grid })
+                    }
+                } else {
+                    // Booktabs (horizontal-rules-only) table: infer columns via whitespace projection.
+                    let cols = infer_col_splits(band_lines, bx0 - 4.0, bx1 + 4.0)
+                    if cols.len() >= 3 {
+                        let ncols = cols.len() - 1
+                        // Group lines in the band by Y row (4pt tolerance).
+                        let row_ys: Vec<f64> = []
+                        for bi in 0..band_lines.len() {
+                            row_ys.push(band_lines[bi].y0)
+                        }
+                        let row_centers = cluster_coords(mut row_ys, 4.0)
+                        let nrows = row_centers.len()
+                        if nrows >= 2 && nrows <= 120 {
+                            let grid: Vec<Vec<str>> = Vec.with_capacity<Vec<str>>(nrows)
+                            for _ in 0..nrows {
+                                let rvec: Vec<str> = Vec.with_capacity<str>(ncols)
+                                for _ in 0..ncols { rvec.push("") }
+                                grid.push(move rvec)
+                            }
+                            for bi in 0..band_lines.len() {
+                                let s = band_lines[bi]
+                                let cx = (s.x0 + s.x1) * 0.5
+                                // Find nearest row center (top-down).
+                                let best_r: u64 = 0
+                                let best_d: f64 = 1000000.0
+                                for r in 0..nrows {
+                                    let d = f64_abs(s.y0 - row_centers[nrows - 1 - r])
+                                    if d < best_d {
+                                        best_d = d
+                                        best_r = r
+                                    }
+                                }
+                                let c_idx: u64 = for c in 0..ncols {
+                                    if cx >= cols[c] && cx <= cols[c + 1] {
+                                        break c
+                                    }
+                                } else { ncols - 1 }
+                                let existing = grid[best_r][c_idx].clone()
+                                grid[best_r][c_idx] = if existing.is_empty() { s.text.clone() } else { "$existing ${s.text}" }
+                                used[band_idxs[bi]] = true
+                            }
+                            tables.push(RuledTable { x0: bx0, y0: by0, x1: bx1, y1: by1, rows: move grid })
+                        }
+                    }
+                }
+            }
+        }
     }
     let remaining: Vec<LayoutLine> = []
-    let hit_count: u64 = 0
-    for i in 0..spans.len() {
-        let s = spans[i]
-        let cx = (s.x0 + s.x1) * 0.5
-        let cy = (s.y0 + s.y1) * 0.5
-        if cx >= tx0 - 3.0 && cx <= tx1 + 3.0 && cy >= ty0 - 3.0 && cy <= ty1 + 3.0 {
-            // Find row (top-down) and col via simple scan.
-            let r_idx: u64 = 0
-            let found_r: bool = false
-            for r in 0..nrows {
-                let lo_y = ys[nrows - 1 - r]
-                let hi_y = ys[nrows - r]
-                if cy >= lo_y - 3.0 && cy <= hi_y + 3.0 {
-                    r_idx = r
-                    found_r = true
-                    break
-                }
-            }
-            let c_idx: u64 = 0
-            let found_c: bool = false
-            for c in 0..ncols {
-                if cx >= xs[c] - 3.0 && cx <= xs[c + 1] + 3.0 {
-                    c_idx = c
-                    found_c = true
-                    break
-                }
-            }
-            if found_r && found_c {
-                let existing = grid[r_idx][c_idx].clone()
-                if existing.is_empty() {
-                    grid[r_idx][c_idx] = s.text.clone()
-                } else {
-                    grid[r_idx][c_idx] = "$existing ${s.text}"
-                }
-                hit_count += 1
-                continue
-            }
+    for li in 0..lines.len() {
+        if !used[li] {
+            remaining.push(clone_line(lines[li]))
         }
-        remaining.push(LayoutLine { x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y1, font_size: s.font_size, is_bold: s.is_bold, text: s.text.clone() })
     }
-    if hit_count == 0 {
-        let keep: Vec<LayoutLine> = []
-        for i in 0..spans.len() {
-            let s = spans[i]
-            keep.push(LayoutLine { x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y1, font_size: s.font_size, is_bold: s.is_bold, text: s.text.clone() })
-        }
-        return ([], move keep)
-    }
-    let tbls: Vec<RuledTable> = [RuledTable { x0: tx0, y0: ty0, x1: tx1, y1: ty1, rows: move grid }]
-    (move tbls, move remaining)
+    (move tables, move remaining)
 }
 
 // Recursive XY-cut column ordering: splits on widest clean vertical gutter.
 // O(n log n) typical; bounded recursion depth <= 6.
-fn xy_order(lines: [LayoutLine], indices: Vec<u64>, depth: u64, mut out: Vec<u64>) {
+fn xy_order(lines: [LayoutLine], indices: [u64], depth: u64, mut out: Vec<u64>) {
     let k = indices.len()
     if k <= 3 || depth >= 6 {
-        let sorted = indices.clone()
+        let sorted: Vec<u64> = Vec.with_capacity<u64>(k)
+        for i in 0..k { sorted.push(indices[i]) }
         sorted.sort_by { a, b =>
             let la = lines[a]
             let lb = lines[b]
@@ -234,8 +372,6 @@ fn xy_order(lines: [LayoutLine], indices: Vec<u64>, depth: u64, mut out: Vec<u64
         for i in 0..sorted.len() { out.push(sorted[i]) }
         return
     }
-    // Check for a vertical whitespace gutter in [min_x, max_x] that separates >=2 lines on each side
-    // without cutting through any wide spanning line.
     let min_x = lines[indices[0]].x0
     let max_x = lines[indices[0]].x1
     for i in 1..k {
@@ -248,8 +384,8 @@ fn xy_order(lines: [LayoutLine], indices: Vec<u64>, depth: u64, mut out: Vec<u64
         xy_order(lines, indices, 6, mut out)
         return
     }
-    // Sweep-line gap search over X intervals [x0, x1].
-    let xs_sort = indices.clone()
+    let xs_sort: Vec<u64> = Vec.with_capacity<u64>(k)
+    for i in 0..k { xs_sort.push(indices[i]) }
     xs_sort.sort_by { a, b =>
         let xa = lines[a].x0
         let xb = lines[b].x0
@@ -299,7 +435,7 @@ fn xy_order(lines: [LayoutLine], indices: Vec<u64>, depth: u64, mut out: Vec<u64
 
 fn body_font_size(lines: [LayoutLine]) -> f64 {
     let counts: Map<u64, u64> = Map.new()
-    let best_key: u64 = 100 // 10.0 pt scaled by 10
+    let best_key: u64 = 100
     let best_chars: u64 = 0
     for i in 0..lines.len() {
         let l = lines[i]
@@ -320,14 +456,12 @@ fn is_bullet_line(s: str) -> Option<str> {
         return .Some(s[2..s.len()].clone())
     }
     let b: [u8] = s
-    // UTF-8 bullet "• " (E2 80 A2 20)
     if b.len() >= 4 && b[0] == 0xE2 && b[1] == 0x80 && b[2] == 0xA2 && b[3] == ' ' {
         return .Some(s[4..s.len()].clone())
     }
     .None
 }
 
-// Normalize digits to '#' for repeating header/footer detection across pages.
 fn normalize_hf_key(s: str) -> str {
     let out = std.bytes.Bytes.new()
     let b: [u8] = s.trim()
@@ -347,9 +481,8 @@ fn normalize_hf_key(s: str) -> str {
     out.into_str_lossy()
 }
 
-pub fn build_pdf_document(raw_pages: Vec<PdfPageRaw>, source: str) -> Document {
+pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
     let page_count = raw_pages.len()
-    // Pre-group lines per page so we can detect repeating headers/footers in O(total_lines).
     let all_lines: Vec<Vec<LayoutLine>> = Vec.with_capacity<Vec<LayoutLine>>(page_count)
     let hf_counts: Map<str, u64> = Map.new()
     for p in 0..page_count {
@@ -388,11 +521,10 @@ pub fn build_pdf_document(raw_pages: Vec<PdfPageRaw>, source: str) -> Document {
                     continue
                 }
             }
-            filtered.push(LayoutLine { x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1, font_size: l.font_size, is_bold: l.is_bold, text: l.text.clone() })
+            filtered.push(clone_line(l))
         }
 
-        // Ruled table extraction.
-        let (tables, body_lines) = extract_ruled_tables(raw.rules, filtered)
+        let (tables, body_lines) = extract_tables(raw.rules, filtered)
         let body_fs = body_font_size(body_lines)
         let idxs: Vec<u64> = Vec.with_capacity<u64>(body_lines.len())
         for i in 0..body_lines.len() { idxs.push(i) }
@@ -402,7 +534,6 @@ pub fn build_pdf_document(raw_pages: Vec<PdfPageRaw>, source: str) -> Document {
         let blocks: Vec<Block> = []
         let inserted_tables: Vec<bool> = Vec.filled<bool>(tables.len(), false)
 
-        // Walk ordered lines and merge wrapped paragraphs / emit headings / lists.
         let para_buf = std.bytes.Bytes.new()
         let para_y: f64 = 0.0
         let para_x0: f64 = 0.0
@@ -411,7 +542,6 @@ pub fn build_pdf_document(raw_pages: Vec<PdfPageRaw>, source: str) -> Document {
 
         for oi in 0..ordered.len() {
             let l = body_lines[ordered[oi]]
-            // Insert any ruled table sitting above this line.
             for ti in 0..tables.len() {
                 if !inserted_tables[ti] && tables[ti].y1 >= l.y0 {
                     if has_para {
@@ -424,13 +554,13 @@ pub fn build_pdf_document(raw_pages: Vec<PdfPageRaw>, source: str) -> Document {
             }
 
             let ratio = if body_fs > 0.0 { l.font_size / body_fs } else { 1.0 }
-            let is_heading = (ratio >= 1.2 || (l.is_bold && ratio >= 1.05 && l.text.len() <= 90)) && l.text.len() <= 140
+            let is_heading = (ratio >= 1.18 || (l.is_bold && ratio >= 1.04 && l.text.len() <= 90)) && l.text.len() <= 140
             if is_heading {
                 if has_para {
                     blocks.push(block_paragraph(bytes_take_str(mut para_buf)))
                     has_para = false
                 }
-                let lvl: u8 = if ratio >= 1.75 { 1 } else if ratio >= 1.35 { 2 } else { 3 }
+                let lvl: u8 = if ratio >= 1.65 { 1 } else if ratio >= 1.30 { 2 } else { 3 }
                 blocks.push(block_heading(lvl, l.text))
             } else if is_bullet_line(l.text) is .Some(item_text) {
                 if has_para {
@@ -442,7 +572,6 @@ pub fn build_pdf_document(raw_pages: Vec<PdfPageRaw>, source: str) -> Document {
                 let gap_y = para_y - l.y0
                 let same_col = f64_abs(l.x0 - para_x0) <= 36.0
                 if has_para && same_col && gap_y > 0.0 && gap_y <= para_fs * 1.65 && f64_abs(l.font_size - para_fs) <= 1.2 {
-                    // Hyphenation de-wrap ("algo-" + "rithm" -> "algorithm").
                     if para_buf.len() >= 2 && para_buf.byte(para_buf.len() - 1) == '-' && para_buf.byte(para_buf.len() - 2) != ' ' {
                         let keep_len = para_buf.len() - 1
                         let prev_s = bytes_take_str(mut para_buf)
@@ -474,7 +603,6 @@ pub fn build_pdf_document(raw_pages: Vec<PdfPageRaw>, source: str) -> Document {
             }
         }
 
-        // Confidence scorer & Tier-1 routing flags.
         let flags: Vec<str> = []
         let conf: u8 = 100
         if raw.char_count < 20 && raw.image_count > 0 {

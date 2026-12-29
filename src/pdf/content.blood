@@ -40,6 +40,7 @@ pub struct TextSpan {
     pub y1: f64,
     pub font_size: f64,
     pub is_bold: bool,
+    pub rotated: bool,
     pub text: str,
 }
 
@@ -202,6 +203,8 @@ pub fn interpret_content_stream(
     stream: [u8],
     fonts: [FontInfo],
     mut font_index: Map<str, u64>,
+    xobj_refs: Set<str>,
+    mut xobj_calls: Vec<(str, Affine)>,
     mut out: PdfPageRaw,
     init_ctm: Affine,
 ) {
@@ -356,6 +359,7 @@ pub fn interpret_content_stream(
                     let (x1, _y1) = affine_apply(trm, adv, gs.rise)
                     let eff_sz = gs.font_size * abs_f64(if trm.d != 0.0 { trm.d } else { trm.a })
                     if eff_sz < 0.5 { eff_sz = gs.font_size }
+                    let is_rot = abs_f64(trm.b) > 0.1 || abs_f64(trm.c) > 0.1
                     out.garbled_count += garbled
                     if !text_s.is_empty() {
                         out.char_count += text_s.len()
@@ -369,6 +373,7 @@ pub fn interpret_content_stream(
                             y1: y0 + eff_sz,
                             font_size: eff_sz,
                             is_bold: bold,
+                            rotated: is_rot,
                             text: move text_s,
                         })
                     }
@@ -384,6 +389,7 @@ pub fn interpret_content_stream(
                     let (start_x, start_y) = affine_apply(trm0, 0.0, gs.rise)
                     let eff_sz = gs.font_size * abs_f64(if trm0.d != 0.0 { trm0.d } else { trm0.a })
                     if eff_sz < 0.5 { eff_sz = gs.font_size }
+                    let is_rot = abs_f64(trm0.b) > 0.1 || abs_f64(trm0.c) > 0.1
                     txt_buf.clear()
                     let total_adv: f64 = 0.0
                     let garbled_total: u64 = 0
@@ -425,6 +431,7 @@ pub fn interpret_content_stream(
                             y1: start_y + eff_sz,
                             font_size: eff_sz,
                             is_bold: bold,
+                            rotated: is_rot,
                             text: move text_s,
                         })
                     }
@@ -467,7 +474,23 @@ pub fn interpret_content_stream(
                 out.image_count += 1
                 i = skip_inline_image(stream, i)
             } else if bytes_eq(op, "Do") {
-                out.image_count += 1
+                if args.len() >= 1 {
+                    if args[args.len() - 1] is .Name(xsp) {
+                        let nb = std.bytes.Bytes.new()
+                        nb.push_bytes(stream[xsp.start..xsp.end])
+                        let xname = nb.into_str_lossy()
+                        if xobj_refs.contains(xname) {
+                            // Caller handles Form XObject recursion via recorded invocation.
+                            xobj_calls.push((xname, gs.ctm))
+                        } else {
+                            out.image_count += 1
+                        }
+                    } else {
+                        out.image_count += 1
+                    }
+                } else {
+                    out.image_count += 1
+                }
             }
             args.clear()
         }

@@ -21,7 +21,7 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 | **pdf_oxide** | Rust | Native, no C/C++ deps | PDF-focused | Pure native PDF engine |
 | **weavon extract** | Rust | Single self-contained binary | PDF/DOCX/PPTX/EPUB/HTML | Multi-column layout sorting |
 | **undoc** | Rust | Native CLI/lib | Office only (DOCX/XLSX/PPTX) | Pure OOXML parsers |
-| **bloodread** *(this repo)* | **Blood** | **341 KB stripped (M1 complete + M2 core)** | **Unified: PDF, DOCX, XLSX, PPTX, EPUB, HTML, CSV, TSV + MCP** | **Two-tier: pure `O(n)`/`O(n log n)` Tier 0 + surgical per-page Tier 1 (M3)** |
+| **bloodread** *(this repo)* | **Blood** | **357 KB stripped (M1 + M2 complete)** | **Unified: PDF, DOCX, XLSX, PPTX, EPUB, HTML, CSV, TSV + MCP** | **Two-tier: pure `O(n)`/`O(n log n)` Tier 0 + surgical per-page Tier 1 (M3)** |
 
 ## Project Layout
 
@@ -57,10 +57,19 @@ docs/
 
 | Milestone | Status | Details |
 |---|---|---|
-| **M1 — Foundation, Office & MCP** | **Done** (**341 KB**) | AST, Markdown/JSON renderers, ZIP, XML, CSV/TSV, HTML, DOCX (`gridSpan`), XLSX (sheet names, booleans), PPTX (speaker notes), EPUB (OPF spine), CLI, stdio MCP server (`read_doc`, `inspect_doc`, `read_page`), 17/17 tests passing. |
-| **M2 — Tier-0 PDF Engine** | Core done (**297 KB**) | Done: classic xref + PDF 1.5+ XRef streams + ObjStm + fallback scanner, `FlateDecode` + PNG predictor + `ASCIIHexDecode`, `ToUnicode` CMap + WinAnsi, content stream matrix + `TJ` kerning + vector rules, line merge, repeating header/footer strip, ruled table grid, recursive XY-cut multi-column solver, headings/bullets/hyphen de-wrap, per-page confidence flags (`scanned`, `empty`, `garbled_cmap`, `complex_table`). Remaining for M2 hardening: **Form XObject `Do` recursion**, **borderless whitespace tables**, **multiple ruled tables per page**, **real-world PDF corpus testing**. |
-| **M3 — Tier-1 Escalation & MCP** | Pending | Effect-typed per-page escalation (local OCR / VLM endpoint) + stdio MCP server. |
+| **M1 — Foundation, Office & MCP** | **Done** (**341 KB**) | AST, Markdown/JSON renderers, ZIP, XML, CSV/TSV, HTML, DOCX (`gridSpan`), XLSX (sheet names, booleans), PPTX (speaker notes), EPUB (OPF spine), CLI, stdio MCP server (`read_doc`, `inspect_doc`, `read_page`). |
+| **M2 — Tier-0 PDF Engine** | **Done** (**357 KB**) | Classic `xref` + PDF 1.5+ XRef streams + ObjStm + corrupt-xref scan repair, `FlateDecode` (single-EOL safe for Adler-32 bytes ending in `0x0A`/`0x0D`) + PNG predictor, `ToUnicode` CMap + WinAnsi, Form XObject `Do` recursion, rotated watermark filter, baseline snapping, repeating header/footer strip, multi-table solver (grid + `booktabs` H-rule), XY-cut multi-column reading order, LaTeX bold font detection, per-page confidence flags. 19/19 tests passing. |
+| **M3 — Tier-1 Escalation** | Next | Effect-typed per-page escalation (local OCR / VLM endpoint) + table cell refinement for dense `booktabs` / financial tables. |
 | **M4 — Wasm & Public Benchmarks** | Pending | `.wasm` bundle + `DP-Bench` (`NID`, `TEDS`, `MHS`), `OmniDocBench`, `opendataloader-bench` vs competitors. |
+
+## Early Real-World PDF Measurements (M2, single machine, cold CLI)
+
+> *These are real external PDFs (not synthetic unit tests). Full public benchmark scores (`DP-Bench`, `OmniDocBench`) arrive in Milestone 4.*
+
+| Document | Pages | Wall Time | Peak RSS | Result |
+|---|---|---|---|---|
+| W3C `dummy.pdf` (13 KB) | 1 | `0.00s` | `2.0 MB` | Exact match: `Dummy PDF file` |
+| arXiv `1706.03762` *Attention Is All You Need* (2.2 MB) | 15 | `0.04s` (`2.6 ms/page`) | `5.1 MB` | All 11 top-level headings extracted, rotated `arXiv` watermark removed, Unicode (`Łukasz`, `∗`, `†`, `‡`) decoded; **known gap:** dense multi-column `booktabs` tables (Tables 1–4) need histogram-bin column splitting & per-span table assignment (next accuracy push). |
 
 ## Complexity Summary
 
