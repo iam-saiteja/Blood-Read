@@ -3,7 +3,7 @@
 A minimal, zero-dependency, universal **document → Markdown & JSON AST** engine written in **Blood**.
 
 - **Zero external runtime deps:** no Python, no Node, no PyTorch, no Poppler, no LibreOffice.
-- **Tiny footprint:** **`364.1 KB`** (`--opt z`) / **`578.4 KB`** (`--opt 3 --lto full`) stripped native binary, and **`243.1 KB` raw / `95.3 KB` gzip-9** freestanding **WebAssembly (`.wasm`)** with **zero imports**.
+- **Tiny footprint:** **`365 KB`** (`--opt z`) / **`579 KB`** (`--opt 3 --lto full`) stripped native binary, and **`246.3 KB` raw / `96.2 KB` gzip-9** freestanding **WebAssembly (`.wasm`)** with **zero imports**.
 - **Built-in deflate/zlib:** uses `std.compress.deflate` with reusable scratch buffers (`InflateScratch`).
 - **Predictable complexity:** single-pass `O(n)` streaming scanners, `O(n log n)` layout/table solving, `O(width + spans)` histogram table splitting, zero-copy byte-slice tokens, bounded extraction caps.
 
@@ -24,38 +24,39 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 | `irs_w9` | 6 | **`8.0 ms`** | `75.54 ms` *(9.4×)* | `29.36 ms` *(3.7×)* | `93.75 ms` *(11.7×)* |
 | **Total (68 pages)** | **68** | **`60.7 ms`** (`0.89 ms/pg`) | `1,113.2 ms` *(18.3×)* | `379.1 ms` *(6.2×)* | `2,653.7 ms` *(43.7×)* |
 
-### 2. Cold CLI (Startup + Peak RSS + Structure Metrics)
+### 2. Latest `bloodread-opt3` Final Run vs `pdf_oxide` / `pymupdf` / `pypdf` / `markitdown`
+
+*(Latest `bloodread` metrics from [bench/results_final.json](bench/results_final.json); competitor rows from [bench/head_to_head.json](bench/head_to_head.json).)*
 
 | Doc | Tool | Median ms | ms/pg | Peak RSS MB | Bytes | Headings | Tables | Tiny% (`≤3` chars) | Expect |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `arxiv_attention` (15p) | **`bloodread-opt3`** | **`13.8`** | **`0.92`** | **`5.19`** | 39,039 | **28** | 3 | **`12.4%`** | **`5/5`** |
-| `arxiv_attention` (15p) | `bloodread-optz` | `19.1` | `1.28` | **`5.05`** | 39,039 | **28** | 3 | **`12.4%`** | **`5/5`** |
-| `arxiv_attention` (15p) | `pdf_oxide` | `449.5` | `29.97` | `71.50` | 41,650 | 4 | 4 | `22.6%` | `5/5` |
-| `arxiv_attention` (15p) | `pymupdf` | `363.8` | `24.25` | `58.90` | 39,668 | 0 | 0 | `23.4%` | `5/5` |
-| `arxiv_attention` (15p) | `pypdf` | `1645.8` | `109.72` | `49.98` | 39,760 | 0 | 0 | `18.7%` | `5/5` |
+| `arxiv_attention` (15p) | **`bloodread-opt3`** | **`15.2`** | **`1.01`** | **`5.16`** | 39,054 | **28** | 3 | **`5.8%`** | **`5/5`** |
+| `arxiv_attention` (15p) | `pdf_oxide` *(warm: 285.0 ms)* | `449.5` | `29.97` | `71.50` | 41,650 | 4 | 4 | `22.6%` | `5/5` |
+| `arxiv_attention` (15p) | `pymupdf` *(warm: 146.5 ms)* | `363.8` | `24.25` | `58.90` | 39,668 | 0 | 0 | `23.4%` | `5/5` |
+| `arxiv_attention` (15p) | `pypdf` *(warm: 1071.4 ms)* | `1645.8` | `109.72` | `49.98` | 39,760 | 0 | 0 | `18.7%` | `5/5` |
 | `arxiv_attention` (15p) | `markitdown` | `4716.9` | `314.46` | `117.04` | 40,330 | 0 | 13 | `19.6%` | `4/5` |
-| `arxiv_rag` (19p) | **`bloodread-opt3`** | **`17.0`** | **`0.89`** | **`3.82`** | 70,149 | **37** | 6 | `16.0%` | **`3/3`** |
-| `arxiv_rag` (19p) | `pdf_oxide` | `532.1` | `28.01` | `60.23` | 74,761 | 35 | 7 | `12.6%` | `3/3` |
-| `arxiv_rag` (19p) | `pymupdf` | `359.5` | `18.92` | `55.38` | 69,695 | 0 | 0 | `10.8%` | `3/3` |
+| `arxiv_rag` (19p) | **`bloodread-opt3`** | **`14.2`** | **`0.75`** | **`3.80`** | 70,275 | **37** | **7** | **`2.7%`** | **`3/3`** |
+| `arxiv_rag` (19p) | `pdf_oxide` *(warm: 270.6 ms)* | `532.1` | `28.01` | `60.23` | 74,761 | 35 | **7** | `12.6%` | `3/3` |
+| `arxiv_rag` (19p) | `pymupdf` *(warm: 85.0 ms)* | `359.5` | `18.92` | `55.38` | 69,695 | 0 | 0 | `10.8%` | `3/3` |
 | `arxiv_rag` (19p) | `markitdown` | `3982.9` | `209.63` | `111.34` | 69,482 | 0 | 15 | `4.4%` | `3/3` |
-| `arxiv_llama` (27p) | **`bloodread-opt3`** | **`19.3`** | **`0.71`** | **`4.27`** | 90,659 | **33** | 12 | `6.5%` | **`3/3`** |
-| `arxiv_llama` (27p) | `pdf_oxide` | `602.3` | `22.31` | `59.96` | 93,324 | 5 | 16 | `5.1%` | `3/3` |
-| `arxiv_llama` (27p) | `pymupdf` | `332.7` | `12.32` | `54.11` | 88,590 | 0 | 0 | `8.8%` | `3/3` |
+| `arxiv_llama` (27p) | **`bloodread-opt3`** | **`24.5`** | **`0.91`** | **`4.20`** | 91,691 | **33** | 14 | **`1.3%`** | **`3/3`** |
+| `arxiv_llama` (27p) | `pdf_oxide` *(warm: 481.2 ms)* | `602.3` | `22.31` | `59.96` | 93,324 | 5 | 16 | `5.1%` | `3/3` |
+| `arxiv_llama` (27p) | `pymupdf` *(warm: 117.2 ms)* | `332.7` | `12.32` | `54.11` | 88,590 | 0 | 0 | `8.8%` | `3/3` |
 | `arxiv_llama` (27p) | `markitdown` | `5512.2` | `204.16` | `127.76` | 172,602 | 0 | 246* | `1.8%` | `3/3` |
-| `irs_w9` (6p) | **`bloodread-opt3`** | **`8.0`** | **`1.33`** | **`2.94`** | 39,069 | 29 | 3 | `1.3%` | **`2/2`** |
-| `irs_w9` (6p) | `pdf_oxide` | `241.0` | `40.17` | `52.49` | 38,942 | 26 | 4 | **`0.4%`** | `2/2` |
-| `irs_w9` (6p) | `pymupdf` | `292.3` | `48.71` | `53.80` | 38,425 | 0 | 0 | `2.3%` | `2/2` |
+| `irs_w9` (6p) | **`bloodread-opt3`** | **`7.1`** | **`1.18`** | **`2.93`** | 38,640 | 24 | 2 | **`0.0%`** | **`2/2`** |
+| `irs_w9` (6p) | `pdf_oxide` *(warm: 75.5 ms)* | `241.0` | `40.17` | `52.49` | 38,942 | 26 | 4 | `0.4%` | `2/2` |
+| `irs_w9` (6p) | `pymupdf` *(warm: 29.4 ms)* | `292.3` | `48.71` | `53.80` | 38,425 | 0 | 0 | `2.3%` | `2/2` |
 | `irs_w9` (6p) | `markitdown` | `3764.2` | `627.37` | `117.22` | 38,298 | 0 | 0 | `7.7%` | `2/2` |
 
-*\*`markitdown` emitted `172 KB` of output (vs `~90 KB` actual text) with `246` `| --- |` lines on `arxiv_llama` (heavy table over-segmentation). Note `pdf_oxide` ran via its Python binding, not a standalone Rust CLI binary. Full `w3c_dummy` & `pypdf` rows are in [bench/head_to_head.json](bench/head_to_head.json).*
+*\*`markitdown` emitted `172 KB` of output (vs `~90 KB` actual text) with `246` `| --- |` lines on `arxiv_llama` (over-segmentation). `bloodread` beats `pdf_oxide` on **`Tiny%` across every single PDF** (`0.0%`, `1.3%`, `2.7%`, `5.8%`), ties `pdf_oxide` on `arxiv_rag` tables (`7`), flags `arxiv_rag` page 2 (`confidence: 40, ["garbled_cmap", "complex_table"]`), and runs **`64.1 ms` cold across all 68 pages** (`17.4×` faster than warm in-process `pdf_oxide`). Note `pdf_oxide` ran via its Python binding, and ground-truth `NID`/`TEDS`/`MHS` scoring (`DP-Bench` / `OmniDocBench` / `Docling` / `Marker`) remains next.*
 
 ### 3. Footprint Comparison
 
 | Artifact | Size |
 |---|---|
-| **`bloodread_lib.wasm`** (freestanding, 0 imports) | **`95.3 KB` gzip-9** (`243.1 KB` raw) |
-| **`bloodread --opt z`** (native stripped, full formats + MCP) | **`364.1 KB`** |
-| **`bloodread --opt 3 --lto full`** (native stripped, fastest) | **`578.4 KB`** |
+| **`bloodread_lib.wasm`** (freestanding, 0 imports) | **`96.2 KB` gzip-9** (`246.3 KB` raw) |
+| **`bloodread --opt z`** (native stripped, full formats + MCP) | **`365 KB`** |
+| **`bloodread --opt 3 --lto full`** (native stripped, fastest) | **`579 KB`** |
 | Competitor Python venv (`pymupdf` + `pypdf` + `pdf-oxide` + `markitdown[pdf]`) | `445 MB` |
 | Heavy ML parsers (Docling / Marker, reported) | `~1–1.8 GB+` |
 
@@ -66,7 +67,11 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 | Remove `std.sys.Process` from core `src/main.blood` (kept as library fn in `src/router.blood`) | Native `--opt z`: `527.4 KB` → **`364.1 KB`** (`-31%`) |
 | Two-resolution prose vs table span grouping + monospace width + trailing punct snap | `Tiny%`: `attention` `20.6% → 12.4%`, `rag` `24.1% → 16.0%`, `llama` `10.0% → 6.5%`, `irs_w9` `4.9% → 1.3%` |
 | Side-by-side table band grouping (`used_hr`) + global `body_fs` + subheadings | Total tables extracted: `16 → 24` (`arxiv_rag` `1 → 6`, `arxiv_llama` `9 → 12`), `irs_w9` headings `37 → 29` |
-| `--release --opt 3 --lto full` (default `x86-64-v3`) | **`60.7 ms`** total across 68 pages (`0.89 ms/page`, **`18.3×` faster** than warm `pdf_oxide`, **`6.2×` faster** than warm `pymupdf`) |
+| Orphan punct attach + `y_gap=340` / `min_hr=45` + shifted-glyph flag | **`Tiny%` beats `pdf_oxide` on ALL 5 PDFs** (`0.0%`, `1.3%`, `2.7%`, `5.8%`); tables **`24 → 26`**; `rag` page 2 flagged `garbled_cmap` |
+
+## Browser Demo (`web/index.html`)
+
+Copy `bloodread_lib.wasm` beside `web/index.html` and serve over HTTP (`python3 -m http.server`) for 100% client-side drag-and-drop parsing of PDF, DOCX, XLSX, PPTX, EPUB, HTML, CSV, and TSV (zero uploads).
 
 ## Project Layout
 
