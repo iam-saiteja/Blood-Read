@@ -77,24 +77,23 @@ bloodread/
 ├── src/
 │   ├── main.blood            # CLI entrypoint (convert, inspect, bench, mcp)
 │   ├── ast.blood             # Canonical Document/Page/Block IR
-│   ├── render/
-│   │   ├── markdown.blood    # Clean LLM-ready Markdown renderer
-│   │   └── json.blood        # Citation-preserving JSON AST renderer
+│   ├── render.blood          # Single-pass Markdown & JSON AST renderers
+│   ├── wasm.blood            # Freestanding C-ABI / Wasm exports (0 imports)
 │   ├── core/
-│   │   ├── zip.blood         # ZIP container reader (for DOCX/PPTX/XLSX/EPUB)
-│   │   └── xml.blood         # Streaming XML reader (lightweight, zero-copy)
+│   │   ├── zip.blood         # Bounds-checked ZIP reader + reusable InflateScratch
+│   │   └── xml.blood         # Zero-copy streaming XML/HTML scanner
 │   ├── formats/
-│   │   ├── html.blood        # Clean HTML -> AST
-│   │   ├── csv.blood         # CSV/TSV -> table AST
-│   │   ├── docx.blood        # OOXML Word -> AST (headings, lists, tables)
-│   │   ├── pptx.blood        # OOXML PowerPoint -> AST (slides, notes, tables)
-│   │   ├── xlsx.blood        # OOXML Excel -> AST (sheets, tables, values)
-│   │   └── pdf/              # Tier-0 PDF geometry engine (Milestone 2)
+│   │   ├── html.blood        # Single-pass HTML -> AST
+│   │   ├── csv.blood         # RFC 4180 CSV/TSV -> table AST
+│   │   ├── office.blood      # DOCX / PPTX / XLSX -> AST
+│   │   └── epub.blood        # EPUB -> AST
+│   ├── pdf/                  # Tier-0 PDF geometry engine (obj, cmap, content, layout, mod)
 │   ├── router.blood          # Per-page confidence scoring + Tier-1 escalation
-│   └── mcp.blood             # Stdio MCP server (Milestone 1/3)
-├── fixtures/                 # Deterministic golden test docs + expected MD/JSON
-├── bench/                    # DP-Bench / OmniDocBench harness + footprint tracker
-└── ARCHITECTURE.md
+│   └── mcp.blood             # Stdio MCP server (read_doc, inspect_doc, read_page)
+├── tests/                    # Deterministic unit & roundtrip test suite (22 tests)
+├── bench/                    # 5-PDF & 200-PDF opendataloader-bench harnesses + JSON reports
+├── web/index.html            # Zero-upload browser demo wired to bloodread_lib.wasm
+└── docs/ARCHITECTURE.md
 ```
 
 *(Exact Blood module/package filenames will match the installed `blood new` template once initialized.)*
@@ -122,7 +121,7 @@ bloodread/
 - Blood **effect-typed** escalator interface:
   - `MockEscalator` (deterministic tests!)
   - Local OCR / ONNX adapter
-  - Pluggable OpenAI-compatible VLM endpoint (including local `llama.blood`)
+- Pluggable OpenAI-compatible VLM endpoint (local or hosted)
 
 ### Milestone 4 — Wasm + Public Benchmarks
 - Wasm build target (browser demo + Cloudflare Worker example)

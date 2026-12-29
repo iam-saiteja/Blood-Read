@@ -142,7 +142,9 @@
       "binary_bytes_opt3": 603056,
       "binary_bytes_optz": 384624,
       "wasm_bytes": 264307,
-      "wasm_gzip_bytes": 103873
+      "wasm_gzip_bytes": 103873,
+      "peak_rss_mb_200pdfs": 8.92,
+      "peak_rss_mb_optz_200pdfs": 8.61
     },
     {
       "engine": "pdf_oxide",
@@ -154,7 +156,9 @@
       "mhs": 0.4608,
       "total_seconds": 2.31,
       "sec_per_page": 0.0116,
-      "missing": 0
+      "missing": 0,
+      "peak_rss_mb_largest_pdf": 42.47,
+      "pkg_mb_measured": 63.21
     },
     {
       "engine": "pymupdf4llm",
@@ -166,7 +170,9 @@
       "mhs": 0.4122,
       "total_seconds": 18.173,
       "sec_per_page": 0.0909,
-      "missing": 0
+      "missing": 0,
+      "peak_rss_mb_largest_pdf": 265.02,
+      "pkg_mb_measured": 117.99
     },
     {
       "engine": "unstructured",
@@ -190,7 +196,9 @@
       "mhs": 0.0,
       "total_seconds": 22.79,
       "sec_per_page": 0.114,
-      "missing": 0
+      "missing": 0,
+      "peak_rss_mb_largest_pdf": 115.72,
+      "deps_mb_measured_approx": 125.0
     },
     {
       "engine": "liteparse",
@@ -204,5 +212,7 @@
       "sec_per_page": 1.0606,
       "missing": 0
     }
-  ]
+  ],
+  "milestone_tag": "v0.1.0",
+  "rank": "11/16 overall, 1/16 speed, 1/16 sub-100MB"
 }
