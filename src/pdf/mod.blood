@@ -65,13 +65,16 @@ fn load_font(data: [u8], mut doc: PdfDoc, font_obj_num: u64, font_name: str, mut
             }
         }
     }
-    // Load /Widths [w0 w1 ...] and /FirstChar if present.
+    // Load /Widths [w0 w1 ...] (both direct and indirect ref) and /FirstChar if present.
     let first_char: u32 = 0
     if pdf_dict_get(fbytes, ro.start, "FirstChar") is .Some(fcsp) {
         if pdf_read_u64(fbytes, fcsp.start) is .Some((v, _)) { first_char = v.to_u32() }
     }
+    let widths_ref: Option<u64> = .None
     if pdf_dict_get(fbytes, ro.start, "Widths") is .Some(wsp) {
-        if pdf_as_ref(fbytes, wsp).is_none() {
+        if pdf_as_ref(fbytes, wsp) is .Some(wr) {
+            widths_ref = .Some(wr)
+        } else {
             let items = pdf_array_items(fbytes, wsp)
             for k in 0..items.len() {
                 if pdf_read_num(fbytes, items[k].start) is .Some((wv, _)) {
@@ -84,6 +87,20 @@ fn load_font(data: [u8], mut doc: PdfDoc, font_obj_num: u64, font_name: str, mut
     let tu_ref: Option<u64> = .None
     if pdf_dict_get(fbytes, ro.start, "ToUnicode") is .Some(tusp) {
         tu_ref = pdf_as_ref(fbytes, tusp)
+    }
+    // Load indirect /Widths array if present (used by most LaTeX/Type1/TrueType PDFs!).
+    if widths_ref is .Some(wr) {
+        if pdf_resolve(data, mut doc, wr, mut scratch) is .Some(wro) {
+            let wb = pdf_obj_bytes(data, doc, wro)
+            if wro.start < wro.end && wb[wro.start] == '[' {
+                let items = pdf_array_items(wb, PdfSpan { start: wro.start, end: wro.end })
+                for k in 0..items.len() {
+                    if pdf_read_num(wb, items[k].start) is .Some((wv, _)) {
+                        info.widths.insert(first_char + k.to_u32(), wv)
+                    }
+                }
+            }
+        }
     }
     // Load indirect encoding Differences if needed.
     if enc_ref is .Some(er) {
@@ -469,16 +486,55 @@ pub fn parse_pdf(data: [u8], source: str) -> Document fails { ReadError } {
                 }
             }
         }
+        // Expand indirect /Contents array refs (e.g. `/Contents 8 0 R` -> `8 0 obj [9 0 R 10 0 R]`).
+        let expanded_refs: Vec<u64> = Vec.with_capacity<u64>(content_refs.len())
+        for k in 0..content_refs.len() {
+            let cr = content_refs[k]
+            if pdf_resolve(data, mut doc, cr, mut scratch) is .Some(cro) {
+                let cb2 = pdf_obj_bytes(data, doc, cro)
+                if cro.start < cro.end && cb2[cro.start] == '[' {
+                    let items = pdf_array_items(cb2, PdfSpan { start: cro.start, end: cro.end })
+                    for j in 0..items.len() {
+                        if pdf_as_ref(cb2, items[j]) is .Some(ir) {
+                            expanded_refs.push(ir)
+                        }
+                    }
+                } else {
+                    expanded_refs.push(cr)
+                }
+            }
+        }
         let (fonts, fmap) = load_page_fonts(data, mut doc, res_ref, res_inline, mut scratch)
         let (xmap, form_names) = load_page_xobjects(data, mut doc, res_ref, res_inline, mut scratch)
-        for k in 0..content_refs.len() {
-            if pdf_resolve(data, mut doc, content_refs[k], mut scratch) is .Some(cro) {
+        if expanded_refs.len() == 1 {
+            if pdf_resolve(data, mut doc, expanded_refs[0], mut scratch) is .Some(cro) {
                 if !cro.in_stm {
                     pdf_decode_stream(data, cro.start, mut scratch, mut stream_buf) catch {
-                        _ => continue,
+                        _ => stream_buf.clear(),
                     }
-                    run_stream_with_xobjects(data, mut doc, stream_buf, fonts, mut fmap, xmap.clone(), form_names.clone(), affine_id(), 0, mut scratch, mut raw)
+                    if !stream_buf.is_empty() {
+                        run_stream_with_xobjects(data, mut doc, stream_buf, fonts, mut fmap, xmap.clone(), form_names.clone(), affine_id(), 0, mut scratch, mut raw)
+                    }
                 }
+            }
+        } else if expanded_refs.len() > 1 {
+            let page_buf: Vec<u8> = Vec.with_capacity<u8>(16384)
+            for k in 0..expanded_refs.len() {
+                if pdf_resolve(data, mut doc, expanded_refs[k], mut scratch) is .Some(cro) {
+                    if !cro.in_stm {
+                        pdf_decode_stream(data, cro.start, mut scratch, mut stream_buf) catch {
+                            _ => continue,
+                        }
+                        page_buf.reserve(stream_buf.len() + 1)
+                        for bi in 0..stream_buf.len() {
+                            page_buf.push(stream_buf[bi])
+                        }
+                        page_buf.push('\n')
+                    }
+                }
+            }
+            if !page_buf.is_empty() {
+                run_stream_with_xobjects(data, mut doc, page_buf, fonts, mut fmap, xmap.clone(), form_names.clone(), affine_id(), 0, mut scratch, mut raw)
             }
         }
         raw_pages.push(move raw)

@@ -126,13 +126,15 @@ fn approx_text_width(font: FontInfo, raw: [u8], font_size: f64, h_scale: f64, ch
             let fallback_w: f64 = if font.is_mono {
                 600.0
             } else if b == ' ' {
-                278.0
-            } else if b == 'i' || b == 'l' || b == '.' || b == ',' || b == ':' || b == ';' {
-                250.0
+                260.0
+            } else if b == 'i' || b == 'l' || b == 'j' || b == 'I' || b == '.' || b == ',' || b == ':' || b == ';' || b == '\'' || b == '!' {
+                245.0
+            } else if b == 't' || b == 'f' || b == 'r' || b == '-' || b == '(' || b == ')' || b == '[' || b == ']' {
+                320.0
             } else if b == 'm' || b == 'w' || b == 'M' || b == 'W' {
-                780.0
+                760.0
             } else {
-                font.default_width
+                470.0
             }
             let w: f64 = if has_w { font.widths.lookup(b.to_u32()) ?? fallback_w } else { fallback_w }
             total = total + (w / 1000.0) * font_size + char_space
@@ -411,8 +413,11 @@ pub fn interpret_content_stream(
                     if eff_sz < 0.5 { eff_sz = gs.font_size }
                     let is_rot = abs_f64(trm0.b) > 0.1 || abs_f64(trm0.c) > 0.1
                     txt_buf.clear()
+                    let text_s = ""
                     let total_adv: f64 = 0.0
+                    let span_start_adv: f64 = 0.0
                     let garbled_total: u64 = 0
+                    let bold = if has_font { fonts[fidx].is_bold } else { false }
                     for m in 0..tj_items.len() {
                         let it = tj_items[m]
                         if it.start < it.end && (stream[it.start] == '(' || stream[it.start] == '<') {
@@ -428,21 +433,46 @@ pub fn interpret_content_stream(
                             }
                         } else if pdf_read_num(stream, it.start) is .Some((kern, _)) {
                             let dx = (0.0 - kern / 1000.0) * gs.font_size * (gs.h_scale / 100.0)
-                            total_adv = total_adv + dx
-                            // Standard PDF word-space kerning threshold.
-                            if kern < -140.0 && !txt_buf.is_empty() && txt_buf.byte(txt_buf.len() - 1) != ' ' {
-                                txt_buf.push_byte(' ')
+                            if kern <= -900.0 && !txt_buf.is_empty() {
+                                // Large negative kern = tabular/column jump inside a single TJ array.
+                                // Flush the current cell as its own TextSpan so table/gutter solvers see the gap!
+                                let seg_s = bytes_take_str(mut txt_buf)
+                                if !seg_s.is_empty() {
+                                    let (sx, _) = affine_apply(trm0, span_start_adv, gs.rise)
+                                    let (ex, _) = affine_apply(trm0, total_adv, gs.rise)
+                                    out.char_count += seg_s.len()
+                                    let lx = if sx <= ex { sx } else { ex }
+                                    let rx = if sx >= ex { sx } else { ex }
+                                    out.spans.push(TextSpan {
+                                        x0: lx,
+                                        y0: start_y,
+                                        x1: rx,
+                                        y1: start_y + eff_sz,
+                                        font_size: eff_sz,
+                                        is_bold: bold,
+                                        rotated: is_rot,
+                                        text: move seg_s,
+                                    })
+                                }
+                                total_adv = total_adv + dx
+                                span_start_adv = total_adv
+                            } else {
+                                total_adv = total_adv + dx
+                                // Standard PDF word-space kerning threshold.
+                                if kern < -140.0 && !txt_buf.is_empty() && txt_buf.byte(txt_buf.len() - 1) != ' ' {
+                                    txt_buf.push_byte(' ')
+                                }
                             }
                         }
                     }
-                    let text_s = bytes_take_str(mut txt_buf)
+                    text_s = bytes_take_str(mut txt_buf)
                     out.garbled_count += garbled_total
                     if !text_s.is_empty() {
+                        let (sx, _) = affine_apply(trm0, span_start_adv, gs.rise)
                         let (end_x, _) = affine_apply(trm0, total_adv, gs.rise)
                         out.char_count += text_s.len()
-                        let lx = if start_x <= end_x { start_x } else { end_x }
-                        let rx = if start_x >= end_x { start_x } else { end_x }
-                        let bold = if has_font { fonts[fidx].is_bold } else { false }
+                        let lx = if sx <= end_x { sx } else { end_x }
+                        let rx = if sx >= end_x { sx } else { end_x }
                         out.spans.push(TextSpan {
                             x0: lx,
                             y0: start_y,

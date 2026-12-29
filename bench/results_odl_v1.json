@@ -1,0 +1,128 @@
+{
+  "bloodread_binary_bytes": 603056,
+  "detected_tools": [
+    "bloodread"
+  ],
+  "docs": [
+    {
+      "id": "w3c_dummy",
+      "genre": "minimal_edge_case",
+      "pages": 1,
+      "size_bytes": 13264,
+      "results": {
+        "bloodread": {
+          "status": "OK",
+          "median_ms": 2.8,
+          "ms_per_page": 2.8,
+          "peak_rss_mb": 2.29,
+          "bytes": 15,
+          "lines": 1,
+          "headings": 0,
+          "tables": 0,
+          "tiny_line_ratio": 0.0,
+          "replacement_chars": 0,
+          "expect_hit": "1/1",
+          "expect_ok": true,
+          "nid_sim": null,
+          "heading_f1": null
+        }
+      }
+    },
+    {
+      "id": "arxiv_attention",
+      "genre": "latex_ml_paper",
+      "pages": 15,
+      "size_bytes": 2215244,
+      "results": {
+        "bloodread": {
+          "status": "OK",
+          "median_ms": 15.29,
+          "ms_per_page": 1.02,
+          "peak_rss_mb": 5.28,
+          "bytes": 39369,
+          "lines": 296,
+          "headings": 38,
+          "tables": 4,
+          "tiny_line_ratio": 0.132,
+          "replacement_chars": 0,
+          "expect_hit": "5/5",
+          "expect_ok": true,
+          "nid_sim": null,
+          "heading_f1": null
+        }
+      }
+    },
+    {
+      "id": "arxiv_rag",
+      "genre": "latex_two_column",
+      "pages": 19,
+      "size_bytes": 885323,
+      "results": {
+        "bloodread": {
+          "status": "OK",
+          "median_ms": 14.85,
+          "ms_per_page": 0.78,
+          "peak_rss_mb": 3.82,
+          "bytes": 70730,
+          "lines": 430,
+          "headings": 61,
+          "tables": 9,
+          "tiny_line_ratio": 0.095,
+          "replacement_chars": 0,
+          "expect_hit": "3/3",
+          "expect_ok": true,
+          "nid_sim": null,
+          "heading_f1": null
+        }
+      }
+    },
+    {
+      "id": "arxiv_llama",
+      "genre": "latex_table_heavy",
+      "pages": 27,
+      "size_bytes": 726566,
+      "results": {
+        "bloodread": {
+          "status": "OK",
+          "median_ms": 21.8,
+          "ms_per_page": 0.81,
+          "peak_rss_mb": 4.34,
+          "bytes": 91639,
+          "lines": 798,
+          "headings": 42,
+          "tables": 23,
+          "tiny_line_ratio": 0.073,
+          "replacement_chars": 0,
+          "expect_hit": "3/3",
+          "expect_ok": true,
+          "nid_sim": null,
+          "heading_f1": null
+        }
+      }
+    },
+    {
+      "id": "irs_w9",
+      "genre": "government_form",
+      "pages": 6,
+      "size_bytes": 140815,
+      "results": {
+        "bloodread": {
+          "status": "OK",
+          "median_ms": 7.29,
+          "ms_per_page": 1.21,
+          "peak_rss_mb": 2.87,
+          "bytes": 38492,
+          "lines": 235,
+          "headings": 29,
+          "tables": 6,
+          "tiny_line_ratio": 0.004,
+          "replacement_chars": 0,
+          "expect_hit": "2/2",
+          "expect_ok": true,
+          "nid_sim": null,
+          "heading_f1": null
+        }
+      }
+    }
+  ]
+}
