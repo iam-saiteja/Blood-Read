@@ -8,3 +8,6 @@
 *.obj
 /bloodread
 *.wasm
+
+__pycache__/
+*.pyc
