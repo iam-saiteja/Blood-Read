@@ -34,31 +34,27 @@ fn clone_line(l: LayoutLine) -> LayoutLine {
     }
 }
 
-// Merge raw TextSpans into horizontal LayoutLines with configurable gap factor.
+// Merge raw TextSpans into horizontal LayoutLines using 8-byte index sorting
+// (avoids cloning 72-byte TextSpan structs and strings during sort!).
 // Filters rotated watermark text (e.g. vertical arXiv stamps). O(n log n).
-// For prose (wide gap_factor ~1.4), snaps inline superscripts/subscripts/punctuation
-// back onto their host baseline so math & citations don't fragment into orphan lines.
-pub fn group_spans_to_lines_with_gap(mut spans: Vec<TextSpan>, gap_factor: f64, snap_inline: bool) -> Vec<LayoutLine> {
+pub fn group_spans_to_lines_with_gap(spans: [TextSpan], gap_factor: f64, snap_inline: bool) -> Vec<LayoutLine> {
     if spans.is_empty() {
         return []
     }
-    let flat: Vec<TextSpan> = Vec.with_capacity<TextSpan>(spans.len())
+    let flat: Vec<u64> = Vec.with_capacity<u64>(spans.len())
     for i in 0..spans.len() {
-        let s = spans[i]
-        if !s.rotated {
-            flat.push(TextSpan {
-                x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y1,
-                font_size: s.font_size, is_bold: s.is_bold, rotated: false, text: s.text.clone(),
-            })
+        if !spans[i].rotated {
+            flat.push(i)
         }
     }
     if flat.is_empty() {
         return []
     }
-    // Sort in coarse 6pt vertical bands top-down, then left-to-right.
-    // Keeps inline superscripts/subscripts/citations right next to their host word.
+    // Sort 8-byte indices in coarse vertical bands top-down, then left-to-right.
     let band_h: f64 = if snap_inline { 6.0 } else { 3.5 }
-    flat.sort_by { a, b =>
+    flat.sort_by { ia, ib =>
+        let a = spans[ia]
+        let b = spans[ib]
         let band_a: i64 = (a.y0 / band_h + 0.5).to_i64()
         let band_b: i64 = (b.y0 / band_h + 0.5).to_i64()
         if band_a != band_b {
@@ -71,9 +67,10 @@ pub fn group_spans_to_lines_with_gap(mut spans: Vec<TextSpan>, gap_factor: f64, 
             .Equal
         }
     }
-    let lines: Vec<LayoutLine> = []
+    let lines: Vec<LayoutLine> = Vec.with_capacity<LayoutLine>(flat.len() / 2 + 4)
     let buf = std.bytes.Bytes.new()
-    let cur = flat[0]
+    buf.reserve(128)
+    let cur = spans[flat[0]]
     let lx0 = cur.x0
     let ly0 = cur.y0
     let lx1 = cur.x1
@@ -82,8 +79,8 @@ pub fn group_spans_to_lines_with_gap(mut spans: Vec<TextSpan>, gap_factor: f64, 
     let lbold = cur.is_bold
     buf.push_str(cur.text)
 
-    for i in 1..flat.len() {
-        let s = flat[i]
+    for fi in 1..flat.len() {
+        let s = spans[flat[fi]]
         let ref_fs = if lfs > s.font_size { lfs } else { s.font_size }
         let is_punct_frag = snap_inline && (s.text == "." || s.text == "," || s.text == ";" || s.text == ":" || s.text == ")" || s.text == "]" || s.text == "?" || s.text == "!")
         let is_small_frag = snap_inline && (s.font_size < ref_fs * 0.88 || s.text.len() <= 2)
@@ -129,8 +126,8 @@ pub fn group_spans_to_lines_with_gap(mut spans: Vec<TextSpan>, gap_factor: f64, 
     lines
 }
 
-pub fn group_spans_to_lines(mut spans: Vec<TextSpan>) -> Vec<LayoutLine> {
-    group_spans_to_lines_with_gap(mut spans, 1.4, true)
+pub fn group_spans_to_lines(spans: [TextSpan]) -> Vec<LayoutLine> {
+    group_spans_to_lines_with_gap(spans, 1.4, true)
 }
 
 fn cluster_coords(mut vals: Vec<f64>, tol: f64) -> Vec<f64> {
@@ -310,7 +307,7 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
                     })
                 }
             }
-            let band_lines = group_spans_to_lines_with_gap(mut band_spans, 0.48, false)
+            let band_lines = group_spans_to_lines_with_gap(band_spans, 0.48, false)
             // Mark prose lines covered by this band as used so text isn't emitted twice.
             let band_idxs: Vec<u64> = []
             for li in 0..lines.len() {
@@ -415,7 +412,7 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
             }
         }
     }
-    let remaining: Vec<LayoutLine> = []
+    let remaining: Vec<LayoutLine> = Vec.with_capacity<LayoutLine>(lines.len())
     for li in 0..lines.len() {
         if !used[li] {
             remaining.push(clone_line(lines[li]))
@@ -457,7 +454,7 @@ fn detect_borderless_tables(
     remaining: Vec<LayoutLine>,
     raw_spans: [TextSpan],
 ) -> Vec<LayoutLine> {
-    let free_spans: Vec<TextSpan> = []
+    let free_spans: Vec<TextSpan> = Vec.with_capacity<TextSpan>(raw_spans.len())
     for i in 0..raw_spans.len() {
         let s = raw_spans[i]
         if s.rotated { continue }
@@ -481,7 +478,7 @@ fn detect_borderless_tables(
     if free_spans.len() < 6 {
         return remaining.clone()
     }
-    let cells = group_spans_to_lines_with_gap(mut free_spans, 0.45, false)
+    let cells = group_spans_to_lines_with_gap(free_spans, 0.45, false)
     if cells.len() < 6 {
         return remaining.clone()
     }
@@ -684,7 +681,7 @@ fn detect_borderless_tables(
         }
         r = r_end
     }
-    let out_lines: Vec<LayoutLine> = []
+    let out_lines: Vec<LayoutLine> = Vec.with_capacity<LayoutLine>(remaining.len())
     for li in 0..remaining.len() {
         if !used_rem[li] {
             out_lines.push(clone_line(remaining[li]))
@@ -802,8 +799,9 @@ fn is_bullet_line(s: str) -> Option<str> {
 }
 
 fn normalize_hf_key(s: str) -> str {
-    let out = std.bytes.Bytes.new()
     let b: [u8] = s.trim()
+    let out = std.bytes.Bytes.new()
+    out.reserve(b.len())
     let prev_digit: bool = false
     for i in 0..b.len() {
         let c = b[i]
@@ -861,8 +859,7 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
     let doc_body_key: u64 = 100
     let doc_body_chars: u64 = 0
     for p in 0..page_count {
-        let spans_copy = raw_pages[p].spans.clone()
-        let grouped = group_spans_to_lines(mut spans_copy)
+        let grouped = group_spans_to_lines(raw_pages[p].spans)
         for i in 0..grouped.len() {
             let l = grouped[i]
             let key: u64 = (l.font_size * 10.0 + 0.5).to_u64()
@@ -897,7 +894,7 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
     for p in 0..page_count {
         let raw = raw_pages[p]
         let h = raw.height
-        let filtered: Vec<LayoutLine> = []
+        let filtered: Vec<LayoutLine> = Vec.with_capacity<LayoutLine>(all_lines[p].len())
         let src_lines = all_lines[p]
         for i in 0..src_lines.len() {
             let l = src_lines[i]
@@ -922,6 +919,7 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
         let inserted_tables: Vec<bool> = Vec.filled<bool>(tables.len(), false)
 
         let para_buf = std.bytes.Bytes.new()
+        para_buf.reserve(256)
         let para_y: f64 = 0.0
         let para_x0: f64 = 0.0
         let para_fs: f64 = body_fs

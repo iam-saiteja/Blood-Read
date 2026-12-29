@@ -3,7 +3,7 @@
 A minimal, zero-dependency, universal **document → Markdown & JSON AST** engine written in **Blood**.
 
 - **Zero external runtime deps:** no Python, no Node, no PyTorch, no Poppler, no LibreOffice.
-- **Tiny footprint:** **`374 KB`** (`--opt z`) / **`590 KB`** (`--opt 3 --lto full`) stripped native binary, and **`253.6 KB` raw / `98.0 KB` gzip-9** freestanding **WebAssembly (`.wasm`)** with **zero imports**.
+- **Tiny footprint:** **`368 KB`** (`--opt z`) / **`579.1 KB`** (`--opt 3 --lto full`) stripped native binary, and **`248.7 KB` raw / `96.3 KB` gzip-9** freestanding **WebAssembly (`.wasm`)** with **zero imports**.
 - **Built-in deflate/zlib:** uses `std.compress.deflate` with reusable scratch buffers (`InflateScratch`).
 - **Predictable complexity:** single-pass `O(n)` streaming scanners, `O(n log n)` layout/table solving, `O(width + spans)` histogram table splitting, zero-copy byte-slice tokens, bounded extraction caps.
 
@@ -54,9 +54,9 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 
 | Artifact | Size |
 |---|---|
-| **`bloodread_lib.wasm`** (freestanding, 0 imports) | **`98.0 KB` gzip-9** (`253.6 KB` raw) |
-| **`bloodread --opt z`** (native stripped, full formats + MCP) | **`374 KB`** |
-| **`bloodread --opt 3 --lto full`** (native stripped, fastest) | **`590 KB`** |
+| **`bloodread_lib.wasm`** (freestanding, 0 imports) | **`96.3 KB` gzip-9** (`248.7 KB` raw) |
+| **`bloodread --opt z`** (native stripped, full formats + MCP) | **`368 KB`** |
+| **`bloodread --opt 3 --lto full`** (native stripped, fastest) | **`579.1 KB`** |
 | Competitor Python venv (`pymupdf` + `pypdf` + `pdf-oxide` + `markitdown[pdf]`) | `445 MB` |
 | Heavy ML parsers (Docling / Marker, reported) | `~1–1.8 GB+` |
 
@@ -68,6 +68,9 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 | Two-resolution prose vs table span grouping + monospace width + trailing punct snap | `Tiny%`: `attention` `20.6% → 12.4%`, `rag` `24.1% → 16.0%`, `llama` `10.0% → 6.5%`, `irs_w9` `4.9% → 1.3%` |
 | Side-by-side table band grouping (`used_hr`) + global `body_fs` + subheadings | Total tables extracted: `16 → 24` (`arxiv_rag` `1 → 6`, `arxiv_llama` `9 → 12`), `irs_w9` headings `37 → 29` |
 | Borderless aligned-row table solver + precision guard | **Tables `26 → 31` (ties `pdf_oxide` `31/31` with `14/14` expected tokens!)**, `arxiv_rag` `9` vs `7`, `irs_w9` `4` vs `4` |
+| Pass 1 (`pdf_array_items_into`, buffer-keeping `bytes_take_str`, direct-into-`out` inflate, single `default_font`, pre-reserved render) | LLaMA allocs **`38.1K → 25.6K` (`-32.8%`)**; `pdf_array_items` **`8,194 → 503` (`-93.9%`)** |
+| Pass 2 (8-byte index sort in `group_spans_to_lines_with_gap`, zero-hash `approx_text_width`, hoisted HTML `tmp` buffer) | `group_spans` bytes **`-60%`**; native `--opt z` `375 → 368 KB`; `--opt 3` `592.2 → 579.1 KB` |
+| Pass 3 (pre-reserved `path`/`rules`/`args`/`tj_items`/`remaining`/`free_spans`/`out_lines`/`filtered`/`stream_buf`) | LLaMA allocs **`25.6K → 21.1K` (`-44.6%` total)**, buf-copies `302 → 275`, L1d misses **`-14.4%`**, dTLB misses **`-47.8%`**, Wasm **`98.0 → 96.3 KB` gz**, `attention` **`14.1 ms`**, `rag` **`12.1 ms`** (`0.64 ms/pg`) |
 
 ## Browser Demo (`web/index.html`)
 

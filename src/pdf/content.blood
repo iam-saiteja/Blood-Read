@@ -109,11 +109,13 @@ fn abs_f64(x: f64) -> f64 {
 
 fn approx_text_width(font: FontInfo, raw: [u8], font_size: f64, h_scale: f64, char_space: f64, word_space: f64) -> f64 {
     let total: f64 = 0.0
+    let has_w = font.widths.len() > 0
     if font.cmap.has_tounicode && font.cmap.code_len == 2 && raw.len() >= 2 {
         let i: u64 = 0
+        let mono_fb: f64 = if font.is_mono { 600.0 } else { font.default_width }
         while i + 1 < raw.len() {
             let code: u32 = (raw[i].to_u32() << 8) | raw[i + 1].to_u32()
-            let w: f64 = font.widths.lookup(code) ?? (if font.is_mono { 600.0 } else { font.default_width })
+            let w: f64 = if has_w { font.widths.lookup(code) ?? mono_fb } else { mono_fb }
             total = total + (w / 1000.0) * font_size + char_space
             if code == 32 { total = total + word_space }
             i += 2
@@ -132,7 +134,7 @@ fn approx_text_width(font: FontInfo, raw: [u8], font_size: f64, h_scale: f64, ch
             } else {
                 font.default_width
             }
-            let w: f64 = font.widths.lookup(b.to_u32()) ?? fallback_w
+            let w: f64 = if has_w { font.widths.lookup(b.to_u32()) ?? fallback_w } else { fallback_w }
             total = total + (w / 1000.0) * font_size + char_space
             if b == ' ' { total = total + word_space }
         }
@@ -234,14 +236,21 @@ pub fn interpret_content_stream(
     let gs_stack: Vec<GState> = []
     let tm = affine_id()
     let tlm = affine_id()
-    let args: Vec<OpArg> = []
-    let path: Vec<PathPt> = []
+    let args: Vec<OpArg> = Vec.with_capacity<OpArg>(16)
     let cur_px: f64 = 0.0
     let cur_py: f64 = 0.0
     let start_px: f64 = 0.0
     let start_py: f64 = 0.0
-    let raw_tmp: Vec<u8> = []
+    let raw_tmp: Vec<u8> = Vec.with_capacity<u8>(128)
     let txt_buf = std.bytes.Bytes.new()
+    txt_buf.reserve(256)
+    let name_buf = std.bytes.Bytes.new()
+    name_buf.reserve(32)
+    let tj_items: Vec<PdfSpan> = Vec.with_capacity<PdfSpan>(64)
+    let path: Vec<PathPt> = Vec.with_capacity<PathPt>(64)
+    let df = default_font()
+    out.spans.reserve(stream.len() / 32 + 32)
+    out.rules.reserve(64)
 
     let i: u64 = 0
     let n = stream.len()
@@ -303,10 +312,9 @@ pub fn interpret_content_stream(
             } else if bytes_eq(op, "Tf") && args.len() >= 2 {
                 let k = args.len() - 2
                 if args[k] is .Name(nsp) && args[k + 1] is .Num(sz) {
-                    let name_bytes = stream[nsp.start..nsp.end]
-                    let nbuf = std.bytes.Bytes.new()
-                    nbuf.push_bytes(name_bytes)
-                    let key = nbuf.into_str_lossy()
+                    name_buf.clear()
+                    name_buf.push_bytes(stream[nsp.start..nsp.end])
+                    let key = bytes_take_str(mut name_buf)
                     if font_index.lookup(key) is .Some(fi) {
                         gs.font_idx = fi
                     }
@@ -362,7 +370,6 @@ pub fn interpret_content_stream(
                         garbled = cmap_decode_into(f.cmap, raw_tmp, mut txt_buf)
                         adv = approx_text_width(f, raw_tmp, gs.font_size, gs.h_scale, gs.char_space, gs.word_space)
                     } else {
-                        let df = default_font()
                         garbled = cmap_decode_into(df.cmap, raw_tmp, mut txt_buf)
                         adv = approx_text_width(df, raw_tmp, gs.font_size, gs.h_scale, gs.char_space, gs.word_space)
                     }
@@ -395,7 +402,7 @@ pub fn interpret_content_stream(
                 }
             } else if bytes_eq(op, "TJ") && args.len() >= 1 {
                 if args[args.len() - 1] is .Array(asp) {
-                    let items = pdf_array_items(stream, asp)
+                    pdf_array_items_into(stream, asp, mut tj_items)
                     let fidx = gs.font_idx
                     let has_font = fidx < fonts.len()
                     let trm0 = affine_mul(tm, gs.ctm)
@@ -406,8 +413,8 @@ pub fn interpret_content_stream(
                     txt_buf.clear()
                     let total_adv: f64 = 0.0
                     let garbled_total: u64 = 0
-                    for m in 0..items.len() {
-                        let it = items[m]
+                    for m in 0..tj_items.len() {
+                        let it = tj_items[m]
                         if it.start < it.end && (stream[it.start] == '(' || stream[it.start] == '<') {
                             raw_tmp.clear()
                             pdf_decode_str(stream, it, mut raw_tmp)
@@ -416,7 +423,6 @@ pub fn interpret_content_stream(
                                 garbled_total += cmap_decode_into(f.cmap, raw_tmp, mut txt_buf)
                                 total_adv = total_adv + approx_text_width(f, raw_tmp, gs.font_size, gs.h_scale, gs.char_space, gs.word_space)
                             } else {
-                                let df = default_font()
                                 garbled_total += cmap_decode_into(df.cmap, raw_tmp, mut txt_buf)
                                 total_adv = total_adv + approx_text_width(df, raw_tmp, gs.font_size, gs.h_scale, gs.char_space, gs.word_space)
                             }
@@ -489,11 +495,10 @@ pub fn interpret_content_stream(
             } else if bytes_eq(op, "Do") {
                 if args.len() >= 1 {
                     if args[args.len() - 1] is .Name(xsp) {
-                        let nb = std.bytes.Bytes.new()
-                        nb.push_bytes(stream[xsp.start..xsp.end])
-                        let xname = nb.into_str_lossy()
+                        name_buf.clear()
+                        name_buf.push_bytes(stream[xsp.start..xsp.end])
+                        let xname = bytes_take_str(mut name_buf)
                         if xobj_refs.contains(xname) {
-                            // Caller handles Form XObject recursion via recorded invocation.
                             xobj_calls.push((xname, gs.ctm))
                         } else {
                             out.image_count += 1

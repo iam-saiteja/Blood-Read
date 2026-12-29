@@ -40,6 +40,7 @@ pub fn parse_html(data: [u8], source: str) -> Document {
     let cur = xml_cursor_new()
     let blocks: Vec<Block> = []
     let buf = std.bytes.Bytes.new()
+    let tmp = std.bytes.Bytes.new()
     let skip_depth: u64 = 0
     let in_pre: bool = false
     let in_table: bool = false
@@ -177,7 +178,7 @@ pub fn parse_html(data: [u8], source: str) -> Document {
                 if in_pre {
                     push_xml_unescaped(mut buf, raw)
                 } else {
-                    let tmp = std.bytes.Bytes.new()
+                    tmp.clear()
                     push_xml_unescaped(mut tmp, raw)
                     let decoded = tmp.view_of()
                     if !buf.is_empty() && decoded.len() > 0 && is_ws(decoded[0]) && buf.byte(buf.len() - 1) != ' ' {

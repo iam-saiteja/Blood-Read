@@ -431,7 +431,7 @@ pub fn parse_pdf(data: [u8], source: str) -> Document fails { ReadError } {
     walk_pages(data, mut doc, pages_root, 612.0, 792.0, .None, 0, mut visited, mut scratch, mut specs)
 
     let raw_pages: Vec<PdfPageRaw> = Vec.with_capacity<PdfPageRaw>(specs.len())
-    let stream_buf: Vec<u8> = []
+    let stream_buf: Vec<u8> = Vec.with_capacity<u8>(32768)
     for i in 0..specs.len() {
         let spec = specs[i]
         let raw = PdfPageRaw {

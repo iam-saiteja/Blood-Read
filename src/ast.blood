@@ -44,8 +44,9 @@ pub enum ReadError {
 }
 
 pub fn bytes_take_str(mut b: std.bytes.Bytes) -> str {
-    let taken = std.mem.replace(mut b, std.bytes.Bytes.new())
-    taken.into_str_lossy()
+    let s = std.text.from_utf8_lossy(b.view_of())
+    b.clear()
+    s
 }
 
 pub fn block_heading(level: u8, text: str) -> Block {

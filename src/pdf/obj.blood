@@ -276,13 +276,13 @@ pub fn pdf_as_ref(data: [u8], sp: PdfSpan) -> Option<u64> {
     .None
 }
 
-// Parse an array of indirect refs or plain spans inside `[...]`.
-pub fn pdf_array_items(data: [u8], sp: PdfSpan) -> Vec<PdfSpan> {
-    let items: Vec<PdfSpan> = []
+// Fill caller-owned `items` (cleared first) to avoid heap allocations per TJ array.
+pub fn pdf_array_items_into(data: [u8], sp: PdfSpan, mut items: Vec<PdfSpan>) {
+    items.clear()
     let i = pdf_skip_ws(data, sp.start)
     let end = sp.end
     if i >= end || data[i] != '[' {
-        return items
+        return
     }
     i += 1
     while i < end {
@@ -294,6 +294,12 @@ pub fn pdf_array_items(data: [u8], sp: PdfSpan) -> Vec<PdfSpan> {
         items.push(PdfSpan { start: i, end: if ie <= end { ie } else { end } })
         i = ie
     }
+}
+
+// Parse an array of indirect refs or plain spans inside `[...]`.
+pub fn pdf_array_items(data: [u8], sp: PdfSpan) -> Vec<PdfSpan> {
+    let items: Vec<PdfSpan> = []
+    pdf_array_items_into(data, sp, mut items)
     items
 }
 
@@ -581,26 +587,8 @@ pub fn pdf_decode_stream(
         }
         return
     }
-    let opts = std.compress.deflate.Options {
-        max_out: PDF_MAX_STREAM_BYTES,
-        max_blocks: std.compress.deflate.DEFAULT_MAX_BLOCKS,
-        size_hint: if raw.len() * 3 < PDF_MAX_STREAM_BYTES { raw.len() * 3 } else { PDF_MAX_STREAM_BYTES },
-    }
-    scratch.reset()
-    let tmp: Vec<u8> = []
-    let _w = std.compress.deflate.inflate_zlib_with_scratch_into(raw, opts, mut scratch, mut tmp) catch {
-        std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
-        _ => {
-            // Fallback: some PDFs emit raw deflate without zlib header.
-            scratch.reset()
-            tmp.clear()
-            std.compress.deflate.inflate_with_scratch_into(raw, opts, mut scratch, mut tmp) catch {
-                std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
-                _ => fail .Malformed,
-            }
-        }
-    }
-    // Apply PNG predictor if /DecodeParms << /Predictor 10..15 /Columns C >> is set.
+    // Check /DecodeParms predictor FIRST so normal (predictor == 1) streams inflate
+    // directly into caller's reused `out` Vec with zero extra temporary allocation!
     let predictor: u64 = 1
     let cols: u64 = 1
     let colors: u64 = 1
@@ -621,10 +609,40 @@ pub fn pdf_decode_stream(
             }
         }
     }
+    let opts = std.compress.deflate.Options {
+        max_out: PDF_MAX_STREAM_BYTES,
+        max_blocks: std.compress.deflate.DEFAULT_MAX_BLOCKS,
+        size_hint: if raw.len() * 3 < PDF_MAX_STREAM_BYTES { raw.len() * 3 } else { PDF_MAX_STREAM_BYTES },
+    }
     if predictor >= 10 && predictor <= 15 {
+        scratch.reset()
+        let tmp: Vec<u8> = []
+        let _w = std.compress.deflate.inflate_zlib_with_scratch_into(raw, opts, mut scratch, mut tmp) catch {
+            std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
+            _ => {
+                scratch.reset()
+                tmp.clear()
+                std.compress.deflate.inflate_with_scratch_into(raw, opts, mut scratch, mut tmp) catch {
+                    std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
+                    _ => fail .Malformed,
+                }
+            }
+        }
         unfilter_png(tmp, cols, bpc, colors, mut out)
     } else {
-        out = move tmp
+        scratch.reset()
+        out.clear()
+        let _w = std.compress.deflate.inflate_zlib_with_scratch_into(raw, opts, mut scratch, mut out) catch {
+            std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
+            _ => {
+                scratch.reset()
+                out.clear()
+                std.compress.deflate.inflate_with_scratch_into(raw, opts, mut scratch, mut out) catch {
+                    std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
+                    _ => fail .Malformed,
+                }
+            }
+        }
     }
 }
 
