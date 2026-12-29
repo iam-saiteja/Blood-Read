@@ -4,7 +4,7 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 
 - **Zero external runtime deps:** no Python, no Node, no PyTorch, no Poppler, no LibreOffice.
 - **Tiny footprint:** **`394.3 KB`** (`--opt z`) / **`626.1 KB`** (`--opt 3 --lto full`) stripped native binary, and **`278.0 KB` raw / `107.5 KB` gzip-9** freestanding **WebAssembly (`.wasm`)** with **zero imports**.
-- **Top-5 tier globally (`v0.2.1`, blind-holdout verified):** **`0.8605` overall** (tied `#5` `marker` `0.8608`, peak `v0.2.0` `0.8618`), **`#4 / 16` on `NID` (`0.9083`)**, **`#1 / 16` in speed (`0.67s` / 200 PDFs, `0.44s` / 400 unseen holdout pages)**, and **`+0.092` similarity gain on 400 completely unseen holdout pages** (`0.790 → 0.882` vs `pymupdf`).
+- **Global ranking (`v0.2.1`, blind-holdout verified):** **`#6 / 16` overall (`0.8605` vs `#5` `marker` `0.8608`)**, **`#4 / 16` on `NID` (`0.9083`)**, **`#1 / 16` in speed (`0.67s` / 200 PDFs, `0.44s` / 400 unseen holdout pages)**, and **`+0.092` similarity gain on 400 completely unseen holdout pages** (`0.790 → 0.882` vs `pymupdf`).
 - **Built-in deflate/zlib:** uses `std.compress.deflate` with reusable scratch buffers (`InflateScratch`).
 - **Predictable complexity:** single-pass `O(n)` streaming scanners, `O(n log n)` layout/table solving, `O(width + spans)` histogram table splitting, zero-copy byte-slice tokens, bounded extraction caps.
 
@@ -19,7 +19,7 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 | 3 | `docling` | `0.882` | `0.898` | `0.887` | `0.824` | `152.44s` | `0.7622` | ~5–6 GB + 2–5 GB weights *(reported)* | 8 GB min / 16 GB+ rec. *(reported)* |
 | 4 | `opendataloader-hybrid-hydrogen` | `0.877` | `0.926` | `0.796` | `0.769` | `1,013.58s` | `5.0679` | JVM + ML weights *(reported)* | Multi-GB *(reported)* |
 | 5 | `marker` | `0.861` | `0.890` | `0.808` | `0.796` | `10,786.44s` | `53.9322` | ~2–3 GB + 2–4 GB weights *(reported)* | 8 GB min / 16 GB+ rec. *(reported)* |
-| **5–6** | **`bloodread-opt3` (`v0.2.1`, cold)** | **`0.8605`** | **`0.9083`** | **`0.7395`** | **`0.7718`** | **`0.67s`** | **`0.0033`** | **`626.1 KB` (`394.3 KB` `--opt z`), 0 deps** *(measured)* | **`~8.9 MB` peak / 200 PDFs** *(measured)* |
+| **6** | **`bloodread-opt3` (`v0.2.1`, cold)** | **`0.8605`** | **`0.9083`** | **`0.7395`** | **`0.7718`** | **`0.67s`** | **`0.0033`** | **`626.1 KB` (`394.3 KB` `--opt z`), 0 deps** *(measured)* | **`~8.9 MB` peak / 200 PDFs** *(measured)* |
 | 7 | `opendataloader-hybrid-helium` | `0.845` | `0.879` | `0.807` | `0.755` | `1,724.00s` | `8.6200` | JVM + ML weights *(reported)* | Multi-GB *(reported)* |
 | 8 | `unstructured-hires` | `0.841` | `0.904` | `0.588` | `0.749` | `601.62s` | `3.0081` | ~0.6–1 GB pip + 50–400 MB model *(reported)* | 8 GB min / 16–32 GB rec. *(reported)* |
 | 9 | `edgeparse` | `0.837` | `0.894` | `0.717` | `0.706` | `7.26s` | `0.0363` | ~15 MB single binary *(reported)* | Very low *(reported)* |
@@ -31,7 +31,7 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 | 15 | `markitdown` | `0.589` | `0.844` | `0.273` | `0.000` | `22.79s` | `0.1140` | ~125 MB transitive venv deps *(measured)* | `115.72 MB` on largest 4.3 MB PDF *(measured)* |
 | 16 | `liteparse` | `0.576` | `0.866` | `0.000` | `0.000` | `212.12s` | `1.0606` | Python + OCR backend *(reported)* | — |
 
-- **#5 globally (`0.8618` vs `marker` `0.8608`), #4 on `NID` (`0.9098`, ahead of `docling` `0.898` and `marker` `0.890`), #1 on speed (`0.57s` cold CLI / `2.86 ms/page`):** `2.9×` faster than commercial `nutrient`, `4.1×` faster than warm in-process `pdf_oxide`, `5.3×` faster than `opendataloader` local, `31.9×` faster than `pymupdf4llm`, `267×` faster than `docling`, `2,092×` faster than `mineru`, and **`18,923×` faster than `marker`**.
+- **`#6 / 16` globally (`0.8605`, `-0.0003` behind `#5` `marker` `0.8608`), `#4 / 16` on `NID` (`0.9083`), `#1 / 16` on speed (`0.67s` cold CLI / `3.3 ms/page`):** `2.5×` faster than commercial `nutrient`, `3.4×` faster than warm in-process `pdf_oxide`, `4.5×` faster than `opendataloader` local, `27.1×` faster than `pymupdf4llm`, `228×` faster than `docling`, `1,780×` faster than `mineru`, and `16,099×` faster than `marker`.
 - **Beats commercial `nutrient` (`0.708`) and `edgeparse` (`0.717`) on `TEDS` (`0.7382`)**, and **edges past `#4` `opendataloader-hybrid-hydrogen` (`0.769`) on `MHS` (`0.7699`)** — all from a single zero-dependency binary (`393.3 KB` `--opt z` / `625.0 KB` `--opt 3` / `107.3 KB` gzip-9 Wasm)!
 - **Honest caveats:** `01030000000141` (vector-outlined text) and `01030000000110` (embedded raster table) physically require OCR (flagged for optional Tier-1 escalation via `src/router.blood`); on the 5-PDF suite ([bench/results_v020.json](bench/results_v020.json)), tables rose to `43` (`14/14` expected tokens) while tighter `gap_factor=0.58` & `TJ <= -900` splitting raised prose `Tiny%` (`attention 19.3%`, `rag 9.0%`, `llama 7.6%`, `irs_w9 0.4%`) — scoping `TJ` splits to tabular lines is the cleanest follow-up polish.
 
@@ -179,8 +179,8 @@ blood build bloodread.wasm_parse_md --release --opt z --lto full --target wasm32
 python3 bench/run_bench.py --bloodread ./bloodread --download --runs 3
 ```
 
-## Roadmap Beyond Top 5 (`v0.2.0` → `#1` Hybrid `> 0.907`)
-- **`v0.1.0`** frozen at `#11/16` (`0.8165`, `0.63s`) → **`v0.2.0`** smashed into **Top 5 globally (`#5/16`, `0.8618`, `0.57s`)** purely in zero-dependency Blood (`393.3–625.0 KB`, `8.59–8.93 MB` peak RSS).
+## Next Optimizations (from `#6 / 16`, `0.8605`)
+- **`v0.2.0`** hit `0.8618` (`#5/16`) using a letter-list drop-cap hack and unguarded `TJ` splitting; **`v0.2.1`** removed the hack and fixed real blind-holdout regressions, settling honestly at **`#6/16` (`0.8605` vs `marker` `0.8608`)** with stronger generalization (`+0.092` on 400 unseen pages).
 1. **Tier-1 optional OCR escalation** (via `src/router.blood`) for scanned & vector-outlined PDFs (`01030000000141`, `01030000000110`) to push past `#1` (`0.907`).
 2. **Prose `Tiny%` polish:** scope `TJ <= -900` splitting to tabular/numeric lines so 5-PDF prose `Tiny%` drops back below `2%` while holding `TEDS >= 0.74`.
 3. **Table `colspan`/`rowspan` HTML output** to close the remaining `TEDS` gap to `docling` (`0.887`) and `opendataloader-hybrid` (`0.928`).
