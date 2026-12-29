@@ -97,7 +97,7 @@ def run_cmd_measured(cmd: list[str], timeout_s: int = 30) -> tuple[int, str, flo
 
 def text_metrics(md: str, expected: list[str]) -> dict:
     lines = md.splitlines()
-    non_empty = [ln.strip() for ln in lines if ln.strip()]
+    non_empty = [ln.strip() for ln in lines if ln.strip() and ln.strip() != "---"]
     tiny = sum(1 for ln in non_empty if len(ln) <= 3)
     table_seps = sum(1 for ln in non_empty if re.match(r"^\|\s*---", ln))
     headings = sum(1 for ln in non_empty if re.match(r"^#{1,6}\s+\S", ln))

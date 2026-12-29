@@ -1,0 +1,367 @@
+{
+  "cold_cli": {
+    "w3c_dummy": {
+      "bloodread-opt3": {
+        "status": "OK",
+        "med_ms": 2.64,
+        "ms_pg": 2.64,
+        "rss_mb": 2.29,
+        "bytes": 15,
+        "headings": 0,
+        "tables": 0,
+        "tiny_pct": 0.0,
+        "expect": "1/1"
+      },
+      "bloodread-optz": {
+        "status": "OK",
+        "med_ms": 2.53,
+        "ms_pg": 2.53,
+        "rss_mb": 1.99,
+        "bytes": 15,
+        "headings": 0,
+        "tables": 0,
+        "tiny_pct": 0.0,
+        "expect": "1/1"
+      },
+      "pdf_oxide": {
+        "status": "OK",
+        "med_ms": 132.82,
+        "ms_pg": 132.82,
+        "rss_mb": 39.56,
+        "bytes": 18,
+        "headings": 1,
+        "tables": 0,
+        "tiny_pct": 0.0,
+        "expect": "1/1"
+      },
+      "pymupdf": {
+        "status": "OK",
+        "med_ms": 230.47,
+        "ms_pg": 230.47,
+        "rss_mb": 51.89,
+        "bytes": 16,
+        "headings": 0,
+        "tables": 0,
+        "tiny_pct": 0.0,
+        "expect": "1/1"
+      },
+      "pypdf": {
+        "status": "OK",
+        "med_ms": 609.93,
+        "ms_pg": 609.93,
+        "rss_mb": 35.19,
+        "bytes": 15,
+        "headings": 0,
+        "tables": 0,
+        "tiny_pct": 0.0,
+        "expect": "1/1"
+      },
+      "markitdown": {
+        "status": "OK",
+        "med_ms": 921.38,
+        "ms_pg": 921.38,
+        "rss_mb": 105.09,
+        "bytes": 17,
+        "headings": 0,
+        "tables": 0,
+        "tiny_pct": 0.0,
+        "expect": "1/1"
+      }
+    },
+    "arxiv_attention": {
+      "bloodread-opt3": {
+        "status": "OK",
+        "med_ms": 13.76,
+        "ms_pg": 0.92,
+        "rss_mb": 5.19,
+        "bytes": 39039,
+        "headings": 28,
+        "tables": 3,
+        "tiny_pct": 12.4,
+        "expect": "5/5"
+      },
+      "bloodread-optz": {
+        "status": "OK",
+        "med_ms": 19.15,
+        "ms_pg": 1.28,
+        "rss_mb": 5.05,
+        "bytes": 39039,
+        "headings": 28,
+        "tables": 3,
+        "tiny_pct": 12.4,
+        "expect": "5/5"
+      },
+      "pdf_oxide": {
+        "status": "OK",
+        "med_ms": 449.5,
+        "ms_pg": 29.97,
+        "rss_mb": 71.5,
+        "bytes": 41650,
+        "headings": 4,
+        "tables": 4,
+        "tiny_pct": 22.6,
+        "expect": "5/5"
+      },
+      "pymupdf": {
+        "status": "OK",
+        "med_ms": 363.76,
+        "ms_pg": 24.25,
+        "rss_mb": 58.9,
+        "bytes": 39668,
+        "headings": 0,
+        "tables": 0,
+        "tiny_pct": 23.4,
+        "expect": "5/5"
+      },
+      "pypdf": {
+        "status": "OK",
+        "med_ms": 1645.81,
+        "ms_pg": 109.72,
+        "rss_mb": 49.98,
+        "bytes": 39760,
+        "headings": 0,
+        "tables": 0,
+        "tiny_pct": 18.7,
+        "expect": "5/5"
+      },
+      "markitdown": {
+        "status": "OK",
+        "med_ms": 4716.92,
+        "ms_pg": 314.46,
+        "rss_mb": 117.04,
+        "bytes": 40330,
+        "headings": 0,
+        "tables": 13,
+        "tiny_pct": 19.6,
+        "expect": "4/5"
+      }
+    },
+    "arxiv_rag": {
+      "bloodread-opt3": {
+        "status": "OK",
+        "med_ms": 16.99,
+        "ms_pg": 0.89,
+        "rss_mb": 3.82,
+        "bytes": 70149,
+        "headings": 37,
+        "tables": 6,
+        "tiny_pct": 16.0,
+        "expect": "3/3"
+      },
+      "bloodread-optz": {
+        "status": "OK",
+        "med_ms": 18.08,
+        "ms_pg": 0.95,
+        "rss_mb": 3.67,
+        "bytes": 70149,
+        "headings": 37,
+        "tables": 6,
+        "tiny_pct": 16.0,
+        "expect": "3/3"
+      },
+      "pdf_oxide": {
+        "status": "OK",
+        "med_ms": 532.12,
+        "ms_pg": 28.01,
+        "rss_mb": 60.23,
+        "bytes": 74761,
+        "headings": 35,
+        "tables": 7,
+        "tiny_pct": 12.6,
+        "expect": "3/3"
+      },
+      "pymupdf": {
+        "status": "OK",
+        "med_ms": 359.47,
+        "ms_pg": 18.92,
+        "rss_mb": 55.38,
+        "bytes": 69695,
+        "headings": 0,
+        "tables": 0,
+        "tiny_pct": 10.8,
+        "expect": "3/3"
+      },
+      "pypdf": {
+        "status": "OK",
+        "med_ms": 1222.13,
+        "ms_pg": 64.32,
+        "rss_mb": 39.19,
+        "bytes": 69652,
+        "headings": 0,
+        "tables": 0,
+        "tiny_pct": 4.8,
+        "expect": "3/3"
+      },
+      "markitdown": {
+        "status": "OK",
+        "med_ms": 3982.88,
+        "ms_pg": 209.63,
+        "rss_mb": 111.34,
+        "bytes": 69482,
+        "headings": 0,
+        "tables": 15,
+        "tiny_pct": 4.4,
+        "expect": "3/3"
+      }
+    },
+    "arxiv_llama": {
+      "bloodread-opt3": {
+        "status": "OK",
+        "med_ms": 19.3,
+        "ms_pg": 0.71,
+        "rss_mb": 4.27,
+        "bytes": 90659,
+        "headings": 33,
+        "tables": 12,
+        "tiny_pct": 6.5,
+        "expect": "3/3"
+      },
+      "bloodread-optz": {
+        "status": "OK",
+        "med_ms": 28.27,
+        "ms_pg": 1.05,
+        "rss_mb": 3.96,
+        "bytes": 90659,
+        "headings": 33,
+        "tables": 12,
+        "tiny_pct": 6.5,
+        "expect": "3/3"
+      },
+      "pdf_oxide": {
+        "status": "OK",
+        "med_ms": 602.26,
+        "ms_pg": 22.31,
+        "rss_mb": 59.96,
+        "bytes": 93324,
+        "headings": 5,
+        "tables": 16,
+        "tiny_pct": 5.1,
+        "expect": "3/3"
+      },
+      "pymupdf": {
+        "status": "OK",
+        "med_ms": 332.7,
+        "ms_pg": 12.32,
+        "rss_mb": 54.11,
+        "bytes": 88590,
+        "headings": 0,
+        "tables": 0,
+        "tiny_pct": 8.8,
+        "expect": "3/3"
+      },
+      "pypdf": {
+        "status": "OK",
+        "med_ms": 1448.98,
+        "ms_pg": 53.67,
+        "rss_mb": 45.57,
+        "bytes": 88824,
+        "headings": 0,
+        "tables": 0,
+        "tiny_pct": 2.4,
+        "expect": "3/3"
+      },
+      "markitdown": {
+        "status": "OK",
+        "med_ms": 5512.19,
+        "ms_pg": 204.16,
+        "rss_mb": 127.76,
+        "bytes": 172602,
+        "headings": 0,
+        "tables": 246,
+        "tiny_pct": 1.8,
+        "expect": "3/3"
+      }
+    },
+    "irs_w9": {
+      "bloodread-opt3": {
+        "status": "OK",
+        "med_ms": 7.99,
+        "ms_pg": 1.33,
+        "rss_mb": 2.94,
+        "bytes": 39069,
+        "headings": 29,
+        "tables": 3,
+        "tiny_pct": 1.3,
+        "expect": "2/2"
+      },
+      "bloodread-optz": {
+        "status": "OK",
+        "med_ms": 9.21,
+        "ms_pg": 1.53,
+        "rss_mb": 2.63,
+        "bytes": 39069,
+        "headings": 29,
+        "tables": 3,
+        "tiny_pct": 1.3,
+        "expect": "2/2"
+      },
+      "pdf_oxide": {
+        "status": "OK",
+        "med_ms": 241.0,
+        "ms_pg": 40.17,
+        "rss_mb": 52.49,
+        "bytes": 38942,
+        "headings": 26,
+        "tables": 4,
+        "tiny_pct": 0.4,
+        "expect": "2/2"
+      },
+      "pymupdf": {
+        "status": "OK",
+        "med_ms": 292.26,
+        "ms_pg": 48.71,
+        "rss_mb": 53.8,
+        "bytes": 38425,
+        "headings": 0,
+        "tables": 0,
+        "tiny_pct": 2.3,
+        "expect": "2/2"
+      },
+      "pypdf": {
+        "status": "OK",
+        "med_ms": 681.09,
+        "ms_pg": 113.52,
+        "rss_mb": 35.8,
+        "bytes": 38416,
+        "headings": 0,
+        "tables": 0,
+        "tiny_pct": 0.4,
+        "expect": "2/2"
+      },
+      "markitdown": {
+        "status": "OK",
+        "med_ms": 3764.21,
+        "ms_pg": 627.37,
+        "rss_mb": 117.22,
+        "bytes": 38298,
+        "headings": 0,
+        "tables": 0,
+        "tiny_pct": 7.7,
+        "expect": "2/2"
+      }
+    }
+  },
+  "warm_inproc_ms": {
+    "pdf_oxide_inproc": {
+      "w3c_dummy": 0.87,
+      "arxiv_attention": 284.96,
+      "arxiv_rag": 270.64,
+      "arxiv_llama": 481.23,
+      "irs_w9": 75.54
+    },
+    "pymupdf_inproc": {
+      "w3c_dummy": 1.02,
+      "arxiv_attention": 146.45,
+      "arxiv_rag": 85.04,
+      "arxiv_llama": 117.17,
+      "irs_w9": 29.36
+    },
+    "pypdf_inproc": {
+      "w3c_dummy": 3.6,
+      "arxiv_attention": 1071.42,
+      "arxiv_rag": 614.76,
+      "arxiv_llama": 870.08,
+      "irs_w9": 93.75
+    }
+  }
+}

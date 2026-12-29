@@ -12,7 +12,7 @@ fn load_font(data: [u8], mut doc: PdfDoc, font_obj_num: u64, font_name: str, mut
     if ro.start >= ro.end || fbytes[ro.start] != '<' {
         return info
     }
-    // Check BaseFont for bold heuristic (covers Type1, TrueType, LaTeX CMBX/CMSSBX, Nimbus Medi).
+    // Check BaseFont for bold & monospace heuristics (covers Type1, TrueType, LaTeX CM/SF, Nimbus).
     if pdf_dict_get(fbytes, ro.start, "BaseFont") is .Some(bfsp) {
         let bf = fbytes[bfsp.start..bfsp.end]
         if find_bytes(bf, "Bold", 0, bf.len()).is_some()
@@ -26,6 +26,14 @@ fn load_font(data: [u8], mut doc: PdfDoc, font_obj_num: u64, font_name: str, mut
             || find_bytes(bf, "CMBSY", 0, bf.len()).is_some()
             || find_bytes(bf, "SFBX", 0, bf.len()).is_some() {
             info.is_bold = true
+        }
+        if find_bytes(bf, "Courier", 0, bf.len()).is_some()
+            || find_bytes(bf, "Mono", 0, bf.len()).is_some()
+            || find_bytes(bf, "Consolas", 0, bf.len()).is_some()
+            || find_bytes(bf, "CMTT", 0, bf.len()).is_some()
+            || find_bytes(bf, "SFTT", 0, bf.len()).is_some() {
+            info.is_mono = true
+            info.default_width = 600.0
         }
     }
     // Parse /Encoding << /Differences [...] >> if present.

@@ -86,6 +86,7 @@ struct PathPt {
 pub struct FontInfo {
     pub name: str,
     pub is_bold: bool,
+    pub is_mono: bool,
     pub cmap: PdfCMap,
     pub widths: Map<u32, f64>,
     pub default_width: f64,
@@ -95,6 +96,7 @@ fn default_font() -> FontInfo {
     FontInfo {
         name: "",
         is_bold: false,
+        is_mono: false,
         cmap: cmap_new(),
         widths: Map.new(),
         default_width: 500.0,
@@ -111,7 +113,7 @@ fn approx_text_width(font: FontInfo, raw: [u8], font_size: f64, h_scale: f64, ch
         let i: u64 = 0
         while i + 1 < raw.len() {
             let code: u32 = (raw[i].to_u32() << 8) | raw[i + 1].to_u32()
-            let w: f64 = font.widths.lookup(code) ?? font.default_width
+            let w: f64 = font.widths.lookup(code) ?? (if font.is_mono { 600.0 } else { font.default_width })
             total = total + (w / 1000.0) * font_size + char_space
             if code == 32 { total = total + word_space }
             i += 2
@@ -119,7 +121,18 @@ fn approx_text_width(font: FontInfo, raw: [u8], font_size: f64, h_scale: f64, ch
     } else {
         for i in 0..raw.len() {
             let b = raw[i]
-            let w: f64 = font.widths.lookup(b.to_u32()) ?? (if b == ' ' { 278.0 } else if b == 'i' || b == 'l' || b == '.' || b == ',' || b == ':' || b == ';' { 250.0 } else if b == 'm' || b == 'w' || b == 'M' || b == 'W' { 780.0 } else { font.default_width })
+            let fallback_w: f64 = if font.is_mono {
+                600.0
+            } else if b == ' ' {
+                278.0
+            } else if b == 'i' || b == 'l' || b == '.' || b == ',' || b == ':' || b == ';' {
+                250.0
+            } else if b == 'm' || b == 'w' || b == 'M' || b == 'W' {
+                780.0
+            } else {
+                font.default_width
+            }
+            let w: f64 = font.widths.lookup(b.to_u32()) ?? fallback_w
             total = total + (w / 1000.0) * font_size + char_space
             if b == ' ' { total = total + word_space }
         }

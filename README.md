@@ -3,43 +3,70 @@
 A minimal, zero-dependency, universal **document → Markdown & JSON AST** engine written in **Blood**.
 
 - **Zero external runtime deps:** no Python, no Node, no PyTorch, no Poppler, no LibreOffice.
-- **Tiny footprint:** **`525.3 KB`** stripped native binary (`PDF + DOCX + XLSX + PPTX + EPUB + HTML + CSV + TSV + MCP + Tier-1 Router`) and **`243.1 KB` raw / `95.3 KB` gzip-9** freestanding **WebAssembly (`.wasm`)** with **zero imports**.
+- **Tiny footprint:** **`364.1 KB`** (`--opt z`) / **`578.4 KB`** (`--opt 3 --lto full`) stripped native binary, and **`243.1 KB` raw / `95.3 KB` gzip-9** freestanding **WebAssembly (`.wasm`)** with **zero imports**.
 - **Built-in deflate/zlib:** uses `std.compress.deflate` with reusable scratch buffers (`InflateScratch`).
-- **Predictable complexity:** single-pass `O(n)` streaming scanners, `O(n log n)` layout/table solving, zero-copy byte-slice tokens, flat contiguous AST, bounded extraction caps.
+- **Predictable complexity:** single-pass `O(n)` streaming scanners, `O(n log n)` layout/table solving, `O(width + spans)` histogram table splitting, zero-copy byte-slice tokens, bounded extraction caps.
 
-## Competitive Landscape
+## Head-to-Head Benchmark (68 real pages, 5 public PDFs, same machine)
 
-> *`bloodread` footprint & speed below are measured directly on this machine. Public accuracy scores (`NID`, `TEDS`, `MHS` on `DP-Bench` / `OmniDocBench` / `opendataloader-bench`) will be filled in as ground-truth corpora and competitor binaries are run through `bench/run_bench.py`.*
+> *Measured on Linux x86-64 WSL2 (`2026-12-29`), median of 3 runs per cell. Raw data in [bench/head_to_head.json](bench/head_to_head.json). `markitdown[pdf]`, `pymupdf`, `pypdf`, and `pdf-oxide` ran from an isolated Python venv (`445 MB` total `site-packages`). Public ground-truth `NID`/`TEDS`/`MHS` scoring (`DP-Bench` / `OmniDocBench`) is not run yet.*
 
-| Tool | Runtime | Install / Binary Size | Wasm | Scope |
-|---|---|---|---|---|
-| **Docling** (IBM) | Python + PyTorch | ~1–1.8 GB+ (+ ~500 MB weights) | No | PDF, DOCX, PPTX, XLSX, HTML, Images |
-| **Marker** (Datalab) | Python + PyTorch | ~1 GB+ | No | PDF (primary) |
-| **MarkItDown** (Microsoft) | Python | ~180–250 MB | No | Broad Office/PDF/web/audio |
-| **kreuzberg** | Rust core | ~71 MB | — | Multi-format extraction |
-| **pdf-inspector + anydoc** (Firecrawl) | Rust | Native, no ML weights | — | Split (PDF + Office) |
-| **pdf_oxide** | Rust | Native, no C/C++ deps | Yes | PDF-focused |
-| **weavon extract** | Rust | Single self-contained binary | — | PDF/DOCX/PPTX/EPUB/HTML |
-| **undoc** | Rust | Native CLI/lib | — | Office only (DOCX/XLSX/PPTX) |
-| **bloodread** *(this repo)* | **Blood** | **`525.3 KB` stripped native** *(~357 KB without `std.sys.Process`)* | **`95.3 KB` gzip-9** *(243.1 KB raw, 0 imports)* | **Unified: PDF, DOCX, XLSX, PPTX, EPUB, HTML, CSV, TSV + MCP + Tier-1 Router** |
+### 1. Warm In-Process Steady-State vs `bloodread` **Cold CLI**
 
-## Verified M4 Multi-PDF Baseline (`bench/run_bench.py`)
+*(Excludes Python startup for `pdf_oxide`, `pymupdf`, and `pypdf` so the comparison is fair; `bloodread-opt3` includes full OS process startup.)*
 
-Measured on **68 real pages** across 5 public PDFs (median of 3 cold CLI runs, Linux x86-64 WSL2, `2026-12-29`, raw data in [bench/results.json](bench/results.json)):
+| Doc | Pages | **`bloodread-opt3` (cold!)** | `pdf_oxide` (warm in-proc) | `pymupdf` (warm in-proc) | `pypdf` (warm in-proc) |
+|---|---:|---:|---:|---:|---:|
+| `w3c_dummy` | 1 | `2.6 ms` | **`0.87 ms`** | `1.02 ms` | `3.60 ms` |
+| `arxiv_attention` | 15 | **`13.8 ms`** | `284.96 ms` *(20.7×)* | `146.45 ms` *(10.6×)* | `1071.42 ms` *(77.6×)* |
+| `arxiv_rag` | 19 | **`17.0 ms`** | `270.64 ms` *(15.9×)* | `85.04 ms` *(5.0×)* | `614.76 ms` *(36.2×)* |
+| `arxiv_llama` | 27 | **`19.3 ms`** | `481.23 ms` *(24.9×)* | `117.17 ms` *(6.1×)* | `870.08 ms` *(45.1×)* |
+| `irs_w9` | 6 | **`8.0 ms`** | `75.54 ms` *(9.4×)* | `29.36 ms` *(3.7×)* | `93.75 ms` *(11.7×)* |
+| **Total (68 pages)** | **68** | **`60.7 ms`** (`0.89 ms/pg`) | `1,113.2 ms` *(18.3×)* | `379.1 ms` *(6.2×)* | `2,653.7 ms` *(43.7×)* |
 
-| Doc | Genre | Pages | Median ms | ms/page | Peak RSS | Bytes | Headings | Tables | Tiny% (`≤3` chars) | Expect |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `w3c_dummy` | minimal edge case (Adler-32 `0x0A`) | 1 | `2.9` | `2.95` | `2.21 MB` | 15 | 0 | 0 | `0.0%` | `1/1` |
-| `arxiv_attention` | LaTeX ML paper (2.2 MB) | 15 | `19.4` | `1.29` | `5.19 MB` | 39,266 | 14 | 3 | `20.6%` | `5/5` |
-| `arxiv_rag` | 2-col NLP paper | 19 | `15.4` | **`0.81`** | `3.81 MB` | 70,026 | 23 | 1 | `24.1%` | `3/3` |
-| `arxiv_llama` | 27p table-heavy paper | 27 | `25.9` | **`0.96`** | `4.13 MB` | 89,927 | 23 | **9** | `10.0%` | `3/3` |
-| `irs_w9` | government form | 6 | `7.7` | `1.28` | `2.81 MB` | 38,478 | 37 | 3 | `4.9%` | `2/2` |
+### 2. Cold CLI (Startup + Peak RSS + Structure Metrics)
 
-**Freestanding WebAssembly (`src/wasm.blood`):**
-- Build: `blood build bloodread.wasm_parse_md --release --opt z --lto full --target wasm32-unknown-unknown --emit cdylib -o bloodread_lib.wasm`
-- Size: **`248,904` bytes (`243.1 KB`) raw** | **`97,593` bytes (`95.3 KB`) gzip-9**
-- Imports: **none** (0 OS/host dependencies)
-- Exports: `memory`, `blood_alloc`, `blood_free`, `bloodread_parse_md`, `bloodread_parse_json`
+| Doc | Tool | Median ms | ms/pg | Peak RSS MB | Bytes | Headings | Tables | Tiny% (`≤3` chars) | Expect |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `arxiv_attention` (15p) | **`bloodread-opt3`** | **`13.8`** | **`0.92`** | **`5.19`** | 39,039 | **28** | 3 | **`12.4%`** | **`5/5`** |
+| `arxiv_attention` (15p) | `bloodread-optz` | `19.1` | `1.28` | **`5.05`** | 39,039 | **28** | 3 | **`12.4%`** | **`5/5`** |
+| `arxiv_attention` (15p) | `pdf_oxide` | `449.5` | `29.97` | `71.50` | 41,650 | 4 | 4 | `22.6%` | `5/5` |
+| `arxiv_attention` (15p) | `pymupdf` | `363.8` | `24.25` | `58.90` | 39,668 | 0 | 0 | `23.4%` | `5/5` |
+| `arxiv_attention` (15p) | `pypdf` | `1645.8` | `109.72` | `49.98` | 39,760 | 0 | 0 | `18.7%` | `5/5` |
+| `arxiv_attention` (15p) | `markitdown` | `4716.9` | `314.46` | `117.04` | 40,330 | 0 | 13 | `19.6%` | `4/5` |
+| `arxiv_rag` (19p) | **`bloodread-opt3`** | **`17.0`** | **`0.89`** | **`3.82`** | 70,149 | **37** | 6 | `16.0%` | **`3/3`** |
+| `arxiv_rag` (19p) | `pdf_oxide` | `532.1` | `28.01` | `60.23` | 74,761 | 35 | 7 | `12.6%` | `3/3` |
+| `arxiv_rag` (19p) | `pymupdf` | `359.5` | `18.92` | `55.38` | 69,695 | 0 | 0 | `10.8%` | `3/3` |
+| `arxiv_rag` (19p) | `markitdown` | `3982.9` | `209.63` | `111.34` | 69,482 | 0 | 15 | `4.4%` | `3/3` |
+| `arxiv_llama` (27p) | **`bloodread-opt3`** | **`19.3`** | **`0.71`** | **`4.27`** | 90,659 | **33** | 12 | `6.5%` | **`3/3`** |
+| `arxiv_llama` (27p) | `pdf_oxide` | `602.3` | `22.31` | `59.96` | 93,324 | 5 | 16 | `5.1%` | `3/3` |
+| `arxiv_llama` (27p) | `pymupdf` | `332.7` | `12.32` | `54.11` | 88,590 | 0 | 0 | `8.8%` | `3/3` |
+| `arxiv_llama` (27p) | `markitdown` | `5512.2` | `204.16` | `127.76` | 172,602 | 0 | 246* | `1.8%` | `3/3` |
+| `irs_w9` (6p) | **`bloodread-opt3`** | **`8.0`** | **`1.33`** | **`2.94`** | 39,069 | 29 | 3 | `1.3%` | **`2/2`** |
+| `irs_w9` (6p) | `pdf_oxide` | `241.0` | `40.17` | `52.49` | 38,942 | 26 | 4 | **`0.4%`** | `2/2` |
+| `irs_w9` (6p) | `pymupdf` | `292.3` | `48.71` | `53.80` | 38,425 | 0 | 0 | `2.3%` | `2/2` |
+| `irs_w9` (6p) | `markitdown` | `3764.2` | `627.37` | `117.22` | 38,298 | 0 | 0 | `7.7%` | `2/2` |
+
+*\*`markitdown` emitted `172 KB` of output (vs `~90 KB` actual text) with `246` `| --- |` lines on `arxiv_llama` (heavy table over-segmentation). Note `pdf_oxide` ran via its Python binding, not a standalone Rust CLI binary. Full `w3c_dummy` & `pypdf` rows are in [bench/head_to_head.json](bench/head_to_head.json).*
+
+### 3. Footprint Comparison
+
+| Artifact | Size |
+|---|---|
+| **`bloodread_lib.wasm`** (freestanding, 0 imports) | **`95.3 KB` gzip-9** (`243.1 KB` raw) |
+| **`bloodread --opt z`** (native stripped, full formats + MCP) | **`364.1 KB`** |
+| **`bloodread --opt 3 --lto full`** (native stripped, fastest) | **`578.4 KB`** |
+| Competitor Python venv (`pymupdf` + `pypdf` + `pdf-oxide` + `markitdown[pdf]`) | `445 MB` |
+| Heavy ML parsers (Docling / Marker, reported) | `~1–1.8 GB+` |
+
+## Optimization Progress Log
+
+| Change | Result |
+|---|---|
+| Remove `std.sys.Process` from core `src/main.blood` (kept as library fn in `src/router.blood`) | Native `--opt z`: `527.4 KB` → **`364.1 KB`** (`-31%`) |
+| Two-resolution prose vs table span grouping + monospace width + trailing punct snap | `Tiny%`: `attention` `20.6% → 12.4%`, `rag` `24.1% → 16.0%`, `llama` `10.0% → 6.5%`, `irs_w9` `4.9% → 1.3%` |
+| Side-by-side table band grouping (`used_hr`) + global `body_fs` + subheadings | Total tables extracted: `16 → 24` (`arxiv_rag` `1 → 6`, `arxiv_llama` `9 → 12`), `irs_w9` headings `37 → 29` |
+| `--release --opt 3 --lto full` (default `x86-64-v3`) | **`60.7 ms`** total across 68 pages (`0.89 ms/page`, **`18.3×` faster** than warm `pdf_oxide`, **`6.2×` faster** than warm `pymupdf`) |
 
 ## Project Layout
 
@@ -50,7 +77,7 @@ src/
   wasm.blood            # Freestanding C-ABI / WebAssembly exports (0 imports)
   ast.blood             # Canonical Document / Page / Block IR
   render.blood          # Single-pass Markdown & JSON AST renderers
-  router.blood          # Effect-typed Tier-1 surgical per-page Escalator router
+  router.blood          # Effect-typed Tier-1 Escalator router (Offline + optional Command)
   mcp.blood             # Stdio MCP JSON-RPC 2.0 server (read_doc, inspect_doc, read_page)
   core/
     xml.blood           # Zero-copy O(n) streaming XML/HTML scanner
@@ -73,34 +100,29 @@ tests/
   router_tests.blood    # Effect-typed OfflineEscalator & MockEscalator tests
 bench/
   corpus.json           # Public multi-genre PDF corpus manifest
-  run_bench.py          # Reproducible speed/RAM/quality/competitor harness (+ optional GT scoring)
-  results.json          # Latest verified run
+  run_bench.py          # Reproducible speed/RAM/quality/competitor harness
+  results*.json         # Optimization progression runs
+  head_to_head.json     # Verified 6-tool x 5-PDF head-to-head results
 docs/
-  ARCHITECTURE.md       # Full design, two-tier routing & benchmark plan
+  ARCHITECTURE.md       # Full design & two-tier routing plan
 ```
-
-## Milestone Status
-
-| Milestone | Status | Verified Footprint |
-|---|---|---|
-| **M1 — Foundation, Office, EPUB & MCP** | **Done** | `341 KB` native |
-| **M2 — Tier-0 PDF Engine** | **Done** | `357 KB` native |
-| **M3 — Effect-Typed Tier-1 Router & `booktabs` Tables** | **Done** | `525.3 KB` native |
-| **M4 — Freestanding Wasm & Benchmark Harness** | **Done** | **`95.3 KB` gzip-9 Wasm** + 68-page real baseline |
-
-## Next Optimization & Accuracy Backlog (Driven by `bench/results.json`)
-
-1. **Reduce `Tiny%` orphan lines** (`20.6%` on `arxiv_attention`, `24.1%` on `arxiv_rag`) by snapping LaTeX math subscripts/superscripts and inline citations `[N]` onto their host line.
-2. **Trim native binary size (`525.3 KB` → `~360 KB`)** by isolating `std.sys.Process` (`apply_command_escalation`, ~169 KB transitive runtime cost) from the core binary.
-3. **Improve multi-column numeric table splitting & heading precision** (e.g. `Table 2`/`Table 3` in LaTeX papers, numbered subheadings `3.1`, header-banner false positives, and `irs_w9` heading count `37`).
-4. **Run head-to-head ground-truth benchmarks** (`--corpus <dp-bench|opendataloader-bench> --gt-dir <gt>`) with installed competitors (`pdftotext`, `markitdown`, `docling`, `marker`, `pdf_oxide`, `pdf-inspector` + `anydoc`, `weavon`).
 
 ## Build, Test & Benchmark
 
 ```sh
 blood test
 blood check
+# Smallest native binary (364.1 KB):
 blood build --release --opt z --lto full -o bloodread
+# Fastest native binary (578.4 KB, 0.71–1.33 ms/page):
+blood build --release --opt 3 --lto full -o bloodread
+# Freestanding WebAssembly (243.1 KB raw / 95.3 KB gzip-9, 0 imports):
 blood build bloodread.wasm_parse_md --release --opt z --lto full --target wasm32-unknown-unknown --emit cdylib -o bloodread_lib.wasm
+# Run benchmark suite:
 python3 bench/run_bench.py --bloodread ./bloodread --download --runs 3
 ```
+
+## Next Steps
+1. Run ground-truth **`NID` / `TEDS` / `MHS`** scoring (`DP-Bench` / `OmniDocBench` / `opendataloader-bench`) including heavy ML baselines (`Docling`, `Marker`).
+2. Close remaining `Tiny%` / table gap vs `pdf_oxide` (`arxiv_rag` `16.0%` vs `12.6%`, `arxiv_llama` `12` vs `16` tables, shifted-glyph fallback detection for missing `/ToUnicode` fonts).
+3. Ship interactive zero-server browser demo wired to `bloodread_lib.wasm`.
