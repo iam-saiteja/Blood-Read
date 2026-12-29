@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bloodread"
+version = "0.3.0"
+description = "Thin Python wrapper for bloodread — sub-MB universal document to Markdown & JSON AST engine"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+langchain = ["langchain-core>=0.2"]
+llamaindex = ["llama-index-core>=0.10"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["bloodread*"]

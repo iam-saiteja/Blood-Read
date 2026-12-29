@@ -3,6 +3,79 @@ namespace bloodread
 // Single-pass O(total_bytes) renderers writing into one growable Bytes buffer.
 // Zero intermediate String concatenations.
 
+pub fn push_html_escaped(mut out: std.bytes.Bytes, s: str) {
+    let bytes: [u8] = s
+    let n: u64 = bytes.len()
+    let start: u64 = 0
+    for i in 0..n {
+        let c = bytes[i]
+        if c == '&' || c == '<' || c == '>' || c == '"' {
+            if i > start {
+                out.push_bytes(bytes[start..i])
+            }
+            if c == '&' {
+                out.push_str("&amp;")
+            } else if c == '<' {
+                out.push_str("&lt;")
+            } else if c == '>' {
+                out.push_str("&gt;")
+            } else {
+                out.push_str("&quot;")
+            }
+            start = i + 1
+        }
+    }
+    if start < n {
+        out.push_bytes(bytes[start..n])
+    }
+}
+
+pub fn build_html_table_spans(
+    rows: [Vec<str>],
+    colspans: [Vec<u64>],
+    rowspans: [Vec<u64>],
+    covered: [Vec<bool>],
+) -> str {
+    let nr = rows.len()
+    if nr == 0 { return "" }
+    let out = std.bytes.Bytes.new()
+    out.reserve(nr * 128 + 32)
+    out.push_str("<table>")
+    for r in 0..nr {
+        out.push_str("<tr>")
+        let row = rows[r]
+        let tag = if r == 0 { "th" } else { "td" }
+        let nc = row.len()
+        for c in 0..nc {
+            if r < covered.len() && c < covered[r].len() && covered[r][c] {
+                continue
+            }
+            let cs: u64 = if r < colspans.len() && c < colspans[r].len() { colspans[r][c] } else { 1 }
+            let rs: u64 = if r < rowspans.len() && c < rowspans[r].len() { rowspans[r][c] } else { 1 }
+            out.push_byte('<')
+            out.push_str(tag)
+            if cs > 1 {
+                out.push_str(" colspan=\"")
+                out.push_u64(cs)
+                out.push_byte('"')
+            }
+            if rs > 1 {
+                out.push_str(" rowspan=\"")
+                out.push_u64(rs)
+                out.push_byte('"')
+            }
+            out.push_byte('>')
+            push_html_escaped(mut out, row[c])
+            out.push_str("</")
+            out.push_str(tag)
+            out.push_byte('>')
+        }
+        out.push_str("</tr>")
+    }
+    out.push_str("</table>")
+    out.into_str_lossy()
+}
+
 fn push_md_cell(mut out: std.bytes.Bytes, s: str) {
     let bytes: [u8] = s
     let n: u64 = bytes.len()
@@ -106,7 +179,12 @@ pub fn to_markdown(doc: Document) -> str {
                     out.push_byte('\n')
                 },
                 .Table => {
-                    push_md_table(mut out, blk.rows)
+                    if !blk.html.is_empty() {
+                        out.push_str(blk.html)
+                        out.push_byte('\n')
+                    } else {
+                        push_md_table(mut out, blk.rows)
+                    }
                 },
                 .Code => {
                     out.push_str("```\n")
@@ -219,6 +297,10 @@ pub fn to_json(doc: Document) -> str {
                     out.push_byte(']')
                 }
                 out.push_byte(']')
+                if !blk.html.is_empty() {
+                    out.push_str(",\"html\":")
+                    push_json_str(mut out, blk.html)
+                }
             } else {
                 out.push_str(",\"text\":")
                 push_json_str(mut out, blk.text)

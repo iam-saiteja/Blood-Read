@@ -48,9 +48,16 @@ pub fn parse_docx_xml(xml: [u8], source: str) -> Document {
     let list_lvl: u8 = 0
     let rows: Vec<Vec<str>> = []
     let row: Vec<str> = []
+    let row_cs: Vec<Vec<u64>> = []
+    let row_rs: Vec<Vec<u64>> = []
+    let row_vmerge: Vec<Vec<u8>> = []
+    let cur_cs_vec: Vec<u64> = []
+    let cur_vmerge_vec: Vec<u8> = []
     let cell_buf = std.bytes.Bytes.new()
     let in_tc: bool = false
     let cur_grid_span: u64 = 1
+    let cur_vmerge: u8 = 0
+    let tbl_has_span: bool = false
 
     loop {
         let tok = xml_next(xml, mut cur)
@@ -63,19 +70,41 @@ pub fn parse_docx_xml(xml: [u8], source: str) -> Document {
                 in_tbl = true
                 rows = []
                 row = []
+                row_cs = []
+                row_rs = []
+                row_vmerge = []
+                cur_cs_vec = []
+                cur_vmerge_vec = []
+                tbl_has_span = false
             } else if bytes_eq(lname, "tr") && in_tbl {
                 row = []
+                cur_cs_vec = []
+                cur_vmerge_vec = []
             } else if bytes_eq(lname, "tc") && in_tbl {
                 cell_buf.clear()
                 in_tc = true
                 cur_grid_span = 1
+                cur_vmerge = 0
             } else if bytes_eq(lname, "gridSpan") && in_tc {
                 if xml_attr(xml, tok, "val") is .Some((vs, ve)) {
                     if parse_u64_ascii(xml[vs..ve]) is .Some(gs) {
                         if gs >= 1 && gs <= 64 {
                             cur_grid_span = gs
+                            if gs > 1 { tbl_has_span = true }
                         }
                     }
+                }
+            } else if bytes_eq(lname, "vMerge") && in_tc {
+                if xml_attr(xml, tok, "val") is .Some((vs, ve)) {
+                    if bytes_eq_ascii_ci(xml[vs..ve], "restart") {
+                        cur_vmerge = 1
+                    } else {
+                        cur_vmerge = 2
+                        tbl_has_span = true
+                    }
+                } else {
+                    cur_vmerge = 2
+                    tbl_has_span = true
                 }
             } else if bytes_eq(lname, "p") {
                 in_p = true
@@ -135,23 +164,69 @@ pub fn parse_docx_xml(xml: [u8], source: str) -> Document {
                 in_t = false
             } else if bytes_eq(lname, "tc") && in_tbl && in_tc {
                 row.push(bytes_take_trimmed_str(mut cell_buf))
+                cur_cs_vec.push(cur_grid_span)
+                cur_vmerge_vec.push(cur_vmerge)
                 if cur_grid_span > 1 {
                     let extra = cur_grid_span - 1
                     row.reserve(extra)
                     for _ in 0..extra {
                         row.push("")
+                        cur_cs_vec.push(0)
+                        cur_vmerge_vec.push(cur_vmerge)
                     }
                 }
                 cur_grid_span = 1
+                cur_vmerge = 0
                 in_tc = false
             } else if bytes_eq(lname, "tr") && in_tbl {
                 if !row.is_empty() {
                     rows.push(std.mem.replace(mut row, []))
+                    row_cs.push(std.mem.replace(mut cur_cs_vec, []))
+                    row_vmerge.push(std.mem.replace(mut cur_vmerge_vec, []))
                 }
             } else if bytes_eq(lname, "tbl") && in_tbl {
                 if !rows.is_empty() {
-                    blocks.push(block_table(std.mem.replace(mut rows, [])))
+                    if tbl_has_span {
+                        let nr = rows.len()
+                        let covered: Vec<Vec<bool>> = Vec.with_capacity<Vec<bool>>(nr)
+                        row_rs = Vec.with_capacity<Vec<u64>>(nr)
+                        for r in 0..nr {
+                            let nc = rows[r].len()
+                            covered.push(Vec.filled<bool>(nc, false))
+                            row_rs.push(Vec.filled<u64>(nc, 1))
+                        }
+                        for r in 0..nr {
+                            let nc = rows[r].len()
+                            for c in 0..nc {
+                                if row_cs[r][c] == 0 {
+                                    covered[r][c] = true
+                                    continue
+                                }
+                                if row_vmerge[r][c] == 1 {
+                                    let rs: u64 = 1
+                                    while r + rs < nr && c < row_vmerge[r + rs].len() && row_vmerge[r + rs][c] == 2 {
+                                        let cs_w = if row_cs[r][c] >= 1 { row_cs[r][c] } else { 1 }
+                                        for dc in 0..cs_w {
+                                            if c + dc < covered[r + rs].len() {
+                                                covered[r + rs][c + dc] = true
+                                            }
+                                        }
+                                        rs += 1
+                                    }
+                                    row_rs[r][c] = rs
+                                }
+                            }
+                        }
+                        let html = build_html_table_spans(rows, row_cs, row_rs, covered)
+                        blocks.push(block_table_html(std.mem.replace(mut rows, []), html))
+                    } else {
+                        blocks.push(block_table(std.mem.replace(mut rows, [])))
+                    }
                 }
+                row_cs = []
+                row_rs = []
+                row_vmerge = []
+                tbl_has_span = false
                 in_tbl = false
             }
         } else if tok.kind == .Text && in_t {
@@ -224,9 +299,16 @@ fn parse_pptx_slide(xml: [u8], page_num: u64) -> Page {
     let in_tc: bool = false
     let rows: Vec<Vec<str>> = []
     let row: Vec<str> = []
+    let row_cs: Vec<Vec<u64>> = []
+    let row_rs: Vec<Vec<u64>> = []
+    let row_vmerge: Vec<Vec<u8>> = []
+    let cur_cs_vec: Vec<u64> = []
+    let cur_vmerge_vec: Vec<u8> = []
     let cell_buf = std.bytes.Bytes.new()
     let first_text: bool = true
     let cur_grid_span: u64 = 1
+    let cur_vmerge: u8 = 0
+    let tbl_has_span: bool = false
 
     loop {
         let tok = xml_next(xml, mut cur)
@@ -239,11 +321,35 @@ fn parse_pptx_slide(xml: [u8], page_num: u64) -> Page {
                 in_tbl = true
                 rows = []
                 row = []
+                row_cs = []
+                row_rs = []
+                row_vmerge = []
+                cur_cs_vec = []
+                cur_vmerge_vec = []
+                tbl_has_span = false
             } else if bytes_eq(lname, "tr") && in_tbl {
                 row = []
+                cur_cs_vec = []
+                cur_vmerge_vec = []
             } else if bytes_eq(lname, "tc") && in_tbl {
                 cell_buf.clear()
                 in_tc = true
+                cur_grid_span = 1
+                cur_vmerge = 0
+                if xml_attr(xml, tok, "gridSpan") is .Some((vs, ve)) {
+                    if parse_u64_ascii(xml[vs..ve]) is .Some(gs) {
+                        if gs >= 2 && gs <= 64 {
+                            cur_grid_span = gs
+                            tbl_has_span = true
+                        }
+                    }
+                }
+                if xml_attr(xml, tok, "vMerge") is .Some((vs, ve)) {
+                    if bytes_eq(xml[vs..ve], "1") || bytes_eq_ascii_ci(xml[vs..ve], "true") {
+                        cur_vmerge = 2
+                        tbl_has_span = true
+                    }
+                }
             } else if bytes_eq(lname, "p") {
                 in_p = true
                 buf.clear()
@@ -276,23 +382,69 @@ fn parse_pptx_slide(xml: [u8], page_num: u64) -> Page {
                 in_t = false
             } else if bytes_eq(lname, "tc") && in_tbl && in_tc {
                 row.push(bytes_take_trimmed_str(mut cell_buf))
+                cur_cs_vec.push(cur_grid_span)
+                cur_vmerge_vec.push(cur_vmerge)
                 if cur_grid_span > 1 {
                     let extra = cur_grid_span - 1
                     row.reserve(extra)
                     for _ in 0..extra {
                         row.push("")
+                        cur_cs_vec.push(0)
+                        cur_vmerge_vec.push(cur_vmerge)
                     }
                 }
                 cur_grid_span = 1
+                cur_vmerge = 0
                 in_tc = false
             } else if bytes_eq(lname, "tr") && in_tbl {
                 if !row.is_empty() {
                     rows.push(std.mem.replace(mut row, []))
+                    row_cs.push(std.mem.replace(mut cur_cs_vec, []))
+                    row_vmerge.push(std.mem.replace(mut cur_vmerge_vec, []))
                 }
             } else if bytes_eq(lname, "tbl") && in_tbl {
                 if !rows.is_empty() {
-                    blocks.push(block_table(std.mem.replace(mut rows, [])))
+                    if tbl_has_span {
+                        let nr = rows.len()
+                        let covered: Vec<Vec<bool>> = Vec.with_capacity<Vec<bool>>(nr)
+                        row_rs = Vec.with_capacity<Vec<u64>>(nr)
+                        for r in 0..nr {
+                            let nc = rows[r].len()
+                            covered.push(Vec.filled<bool>(nc, false))
+                            row_rs.push(Vec.filled<u64>(nc, 1))
+                        }
+                        for r in 0..nr {
+                            let nc = rows[r].len()
+                            for c in 0..nc {
+                                if row_cs[r][c] == 0 {
+                                    covered[r][c] = true
+                                    continue
+                                }
+                                if row_vmerge[r][c] == 1 {
+                                    let rs: u64 = 1
+                                    while r + rs < nr && c < row_vmerge[r + rs].len() && row_vmerge[r + rs][c] == 2 {
+                                        let cs_w = if row_cs[r][c] >= 1 { row_cs[r][c] } else { 1 }
+                                        for dc in 0..cs_w {
+                                            if c + dc < covered[r + rs].len() {
+                                                covered[r + rs][c + dc] = true
+                                            }
+                                        }
+                                        rs += 1
+                                    }
+                                    row_rs[r][c] = rs
+                                }
+                            }
+                        }
+                        let html = build_html_table_spans(rows, row_cs, row_rs, covered)
+                        blocks.push(block_table_html(std.mem.replace(mut rows, []), html))
+                    } else {
+                        blocks.push(block_table(std.mem.replace(mut rows, [])))
+                    }
                 }
+                row_cs = []
+                row_rs = []
+                row_vmerge = []
+                tbl_has_span = false
                 in_tbl = false
             }
         } else if tok.kind == .Text && in_t {

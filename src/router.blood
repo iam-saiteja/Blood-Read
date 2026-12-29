@@ -76,6 +76,7 @@ pub fn apply_escalation(mut doc: Document, threshold: u8) -> EscalationReport ne
                     level: 0,
                     text: move trimmed,
                     rows: [],
+                    html: "",
                 }]
                 doc.pages[i].blocks = move blocks
                 doc.pages[i].confidence = 95
@@ -126,6 +127,7 @@ pub fn apply_command_escalation(
                 level: 0,
                 text: move trimmed,
                 rows: [],
+                html: "",
             }]
             doc.pages[i].confidence = 95
             doc.pages[i].flags.push("escalated")

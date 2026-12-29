@@ -1,0 +1,23 @@
+{
+  "name": "bloodread",
+  "version": "0.3.0",
+  "description": "Zero-dependency Node/Bun/Browser WebAssembly wrapper for bloodread — universal document to Markdown & JSON AST engine",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md",
+    "bloodread_lib.wasm"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": ["pdf", "docx", "xlsx", "pptx", "epub", "html", "csv", "markdown", "rag", "wasm"]
+}

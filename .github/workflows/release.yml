@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood toolchain
+        run: |
+          curl -fsSL https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz -o /tmp/blood.tar.gz
+          mkdir -p "$HOME/.blood/toolchains/v0.0.26" "$HOME/.blood/bin"
+          tar -xzf /tmp/blood.tar.gz -C "$HOME/.blood/toolchains/v0.0.26" --strip-components=1
+          ln -sf "$HOME/.blood/toolchains/v0.0.26/bin/blood" "$HOME/.blood/bin/blood"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Verify tests pass
+        run: |
+          blood check
+          blood test
+
+      - name: Build release artifacts
+        run: |
+          mkdir -p dist
+          blood build --opt z --lto full -o dist/bloodread-linux-x86_64-optz
+          strip dist/bloodread-linux-x86_64-optz
+          blood build --opt 3 --lto full -o dist/bloodread-linux-x86_64-opt3
+          strip dist/bloodread-linux-x86_64-opt3
+          blood build --emit cdylib --target wasm32-unknown --opt z -o dist/bloodread_lib.wasm
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/*

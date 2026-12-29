@@ -1,0 +1,48 @@
+{
+  "note": "All external benchmarks below were checked read-only against the frozen v0.3.0 binary (zero tuning or rebuilding after v0.3.0 freeze).",
+  "frozen_binary_sha_tag": "v0.3.0",
+  "datasets": [
+    {
+      "name": "opendataloader-project/opendataloader-bench",
+      "url": "https://github.com/opendataloader-project/opendataloader-bench",
+      "domain": "200 born-digital PDFs (reading order NID, table TEDS, heading MHS)",
+      "status": "scored_locally_with_official_evaluator",
+      "result": {
+        "overall": 0.8609,
+        "nid": 0.9090,
+        "teds": 0.7429,
+        "mhs": 0.7705,
+        "total_seconds_cold_cli": 0.666,
+        "rank": "5/16 overall (vs #6 marker 0.860836), 4/16 NID, 1/16 speed"
+      }
+    },
+    {
+      "name": "upstage/dp-bench (Document Parse Benchmark)",
+      "url": "https://huggingface.co/datasets/upstage/dp-bench",
+      "domain": "200 PDFs (01030000000001.pdf .. 01030000000200.pdf)",
+      "status": "overlap_disclosed_not_double_counted",
+      "honest_note": "Verified on HuggingFace: upstage/dp-bench contains the exact same 200 PDF IDs (01030000000001..200.pdf) used by opendataloader-bench. We explicitly do NOT double-count it as a separate 200-PDF test set."
+    },
+    {
+      "name": "opendatalab/OmniDocBench",
+      "url": "https://huggingface.co/datasets/opendatalab/OmniDocBench",
+      "domain": "Rendered PNG page images (~1.49 GB, 1,662 files)",
+      "status": "out_of_scope_tier0_ocr_vlm_domain",
+      "honest_note": "Stores PNG page images rather than born-digital PDFs. Tier-0 zero-ML bloodread parses structured document bytes (PDF/OOXML/EPUB/HTML/CSV/TSV); raster images belong to pluggable Tier-1 OCR/VLM escalation (see examples/tier1_escalate.py)."
+    },
+    {
+      "name": "ds4sd/DocLayNet",
+      "url": "https://huggingface.co/datasets/ds4sd/DocLayNet",
+      "domain": "Page-image layout object detection (COCO bounding boxes)",
+      "status": "out_of_scope_tier0_bbox_detection",
+      "honest_note": "Evaluates vision-based bounding-box layout detectors on rendered page images (mAP), not Markdown/HTML AST extraction from born-digital documents."
+    },
+    {
+      "name": "Unstructured-IO/unstructured example-docs",
+      "url": "https://github.com/Unstructured-IO/unstructured/tree/main/example-docs",
+      "domain": "Multi-format real-world corpus (PDF, DOCX, XLSX, PPTX, EPUB, HTML, CSV, TSV)",
+      "status": "scored_locally_frozen_vs_markitdown",
+      "results_file": "bench/multiformat_results.json"
+    }
+  ]
+}

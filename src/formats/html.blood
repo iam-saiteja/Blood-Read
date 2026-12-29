@@ -47,6 +47,13 @@ pub fn parse_html(data: [u8], source: str) -> Document {
     let in_cell: bool = false
     let rows: Vec<Vec<str>> = []
     let row: Vec<str> = []
+    let row_cs: Vec<Vec<u64>> = []
+    let row_rs: Vec<Vec<u64>> = []
+    let cur_cs_vec: Vec<u64> = []
+    let cur_rs_vec: Vec<u64> = []
+    let cur_colspan: u64 = 1
+    let cur_rowspan: u64 = 1
+    let table_has_span: bool = false
     let cur_kind: BlockKind = .Paragraph
     let cur_level: u8 = 0
     let list_depth: u64 = 0
@@ -113,11 +120,33 @@ pub fn parse_html(data: [u8], source: str) -> Document {
                 in_table = true
                 rows = []
                 row = []
+                row_cs = []
+                row_rs = []
+                cur_cs_vec = []
+                cur_rs_vec = []
+                table_has_span = false
             } else if bytes_eq_ascii_ci(tag, "tr") && in_table {
                 row = []
+                cur_cs_vec = []
+                cur_rs_vec = []
             } else if (bytes_eq_ascii_ci(tag, "td") || bytes_eq_ascii_ci(tag, "th")) && in_table {
                 buf.clear()
                 in_cell = true
+                cur_colspan = 1
+                cur_rowspan = 1
+                if xml_attr(data, tok, "colspan") is .Some((vs, ve)) {
+                    if parse_u64_ascii(data[vs..ve]) is .Some(cs) {
+                        if cs >= 1 && cs <= 64 { cur_colspan = cs }
+                    }
+                }
+                if xml_attr(data, tok, "rowspan") is .Some((vs, ve)) {
+                    if parse_u64_ascii(data[vs..ve]) is .Some(rs) {
+                        if rs >= 1 && rs <= 64 { cur_rowspan = rs }
+                    }
+                }
+                if cur_colspan > 1 || cur_rowspan > 1 {
+                    table_has_span = true
+                }
             }
         } else if tok.kind == .EndTag {
             let tag = data[tok.name_start..tok.name_end]
@@ -143,22 +172,41 @@ pub fn parse_html(data: [u8], source: str) -> Document {
                 }
             } else if (bytes_eq_ascii_ci(tag, "td") || bytes_eq_ascii_ci(tag, "th")) && in_table && in_cell {
                 row.push(bytes_take_trimmed_str(mut buf))
+                cur_cs_vec.push(cur_colspan)
+                cur_rs_vec.push(cur_rowspan)
+                cur_colspan = 1
+                cur_rowspan = 1
                 in_cell = false
             } else if bytes_eq_ascii_ci(tag, "tr") && in_table {
                 if in_cell {
                     row.push(bytes_take_trimmed_str(mut buf))
+                    cur_cs_vec.push(cur_colspan)
+                    cur_rs_vec.push(cur_rowspan)
                     in_cell = false
                 }
                 if !row.is_empty() {
                     rows.push(std.mem.replace(mut row, []))
+                    row_cs.push(std.mem.replace(mut cur_cs_vec, []))
+                    row_rs.push(std.mem.replace(mut cur_rs_vec, []))
                 }
             } else if bytes_eq_ascii_ci(tag, "table") && in_table {
                 if !row.is_empty() {
                     rows.push(std.mem.replace(mut row, []))
+                    row_cs.push(std.mem.replace(mut cur_cs_vec, []))
+                    row_rs.push(std.mem.replace(mut cur_rs_vec, []))
                 }
                 if !rows.is_empty() {
-                    blocks.push(block_table(std.mem.replace(mut rows, [])))
+                    if table_has_span {
+                        let empty_cov: Vec<Vec<bool>> = []
+                        let html = build_html_table_spans(rows, row_cs, row_rs, empty_cov)
+                        blocks.push(block_table_html(std.mem.replace(mut rows, []), html))
+                    } else {
+                        blocks.push(block_table(std.mem.replace(mut rows, [])))
+                    }
                 }
+                row_cs = []
+                row_rs = []
+                table_has_span = false
                 in_table = false
                 in_cell = false
                 cur_kind = .Paragraph

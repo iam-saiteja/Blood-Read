@@ -256,3 +256,53 @@ ET
     assert md.contains("| Transformer | 28.4 |\n")
     assert md.contains("| ByteNet | 23.75 |\n")
 }
+
+test "pdf ruled table detects colspan and rowspan as html" {
+    // 3x3 ruled grid:
+    // Row 0: [Header (colspan=2, x=50..250)] | [Note (rowspan=2, y=660..700)]
+    // Row 1: [A] | [B] | (covered by Note)
+    // Row 2: [C] | [D] | [E]
+    let stream = """
+50 700 m 350 700 l S
+50 680 m 250 680 l S
+50 660 m 350 660 l S
+50 640 m 350 640 l S
+50 640 m 50 700 l S
+150 640 m 150 680 l S
+250 640 m 250 700 l S
+350 640 m 350 700 l S
+BT
+/F1 10 Tf 1 0 0 1 110 687 Tm (Group) Tj
+/F1 10 Tf 1 0 0 1 265 687 Tm (Note) Tj
+/F1 10 Tf 1 0 0 1 65 667 Tm (A) Tj
+/F1 10 Tf 1 0 0 1 165 667 Tm (B) Tj
+/F1 10 Tf 1 0 0 1 65 647 Tm (C) Tj
+/F1 10 Tf 1 0 0 1 165 647 Tm (D) Tj
+/F1 10 Tf 1 0 0 1 265 647 Tm (E) Tj
+ET
+"""
+    let pdf = build_pdf([
+        pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+        pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"),
+        pdf_plain_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        pdf_stream_obj(stream, false),
+    ])
+    let doc = parse_bytes(pdf, "spans.pdf")?
+    let md = to_markdown(doc)
+    assert md.contains("<th colspan=\"2\">Group</th>")
+    assert md.contains("<th rowspan=\"2\">Note</th>")
+    assert md.contains("<td>A</td><td>B</td>")
+    assert md.contains("<td>C</td><td>D</td><td>E</td>")
+    let js = to_json(doc)
+    assert js.contains("\"html\":\"<table>")
+}
+
+test "html table preserves colspan and rowspan as html" {
+    let html = "<table><tr><th colspan=\"2\">Metrics</th><th rowspan=\"2\">Unit</th></tr><tr><td>Acc</td><td>F1</td></tr></table>"
+    let doc = parse_bytes(std.bytes.of_str(html), "t.html")?
+    let md = to_markdown(doc)
+    assert md.contains("<th colspan=\"2\">Metrics</th>")
+    assert md.contains("<th rowspan=\"2\">Unit</th>")
+    assert md.contains("<tr><td>Acc</td><td>F1</td></tr>")
+}

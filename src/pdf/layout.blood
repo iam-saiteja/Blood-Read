@@ -186,6 +186,199 @@ struct RuledTable {
     x1: f64,
     y1: f64,
     rows: Vec<Vec<str>>,
+    html: str,
+}
+
+fn has_v_edge(v_rules: [RuleSeg], x_pos: f64, y_lo: f64, y_hi: f64) -> bool {
+    let need = (y_hi - y_lo) * 0.45
+    if need <= 0.0 { return false }
+    for i in 0..v_rules.len() {
+        let vr = v_rules[i]
+        if f64_abs(vr.x0 - x_pos) <= 4.0 {
+            let ov_lo = if vr.y0 > y_lo { vr.y0 } else { y_lo }
+            let ov_hi = if vr.y1 < y_hi { vr.y1 } else { y_hi }
+            if ov_hi - ov_lo >= need {
+                return true
+            }
+        }
+    }
+    false
+}
+
+fn has_h_edge(h_rules: [RuleSeg], y_pos: f64, x_lo: f64, x_hi: f64) -> bool {
+    let need = (x_hi - x_lo) * 0.45
+    if need <= 0.0 { return false }
+    for i in 0..h_rules.len() {
+        let hr = h_rules[i]
+        if f64_abs(hr.y0 - y_pos) <= 4.0 {
+            let ov_lo = if hr.x0 > x_lo { hr.x0 } else { x_lo }
+            let ov_hi = if hr.x1 < x_hi { hr.x1 } else { x_hi }
+            if ov_hi - ov_lo >= need {
+                return true
+            }
+        }
+    }
+    false
+}
+
+// Compute colspan/rowspan HTML for a ruled grid strictly from missing interior
+// rule segments and empty covered cells. Returns "" when all cells are 1x1.
+fn compute_ruled_span_html(
+    grid: [Vec<str>],
+    xs: [f64],
+    ys: [f64],
+    h_rules: [RuleSeg],
+    v_rules: [RuleSeg],
+    has_unruled_hdr: bool,
+) -> str {
+    let total_r = grid.len()
+    if total_r < 2 { return "" }
+    let r_off: u64 = if has_unruled_hdr { 1 } else { 0 }
+    let nrows = if ys.len() >= 1 { ys.len() - 1 } else { 0 }
+    let ncols = if xs.len() >= 1 { xs.len() - 1 } else { 0 }
+    if nrows < 2 || ncols < 2 || nrows + r_off != total_r {
+        return ""
+    }
+    // Check which interior grid lines actually act as dividers somewhere in this table.
+    let v_div: Vec<bool> = Vec.filled<bool>(ncols - 1, false)
+    for c in 0..(ncols - 1) {
+        let found = false
+        for r in 0..nrows {
+            if has_v_edge(v_rules, xs[c + 1], ys[nrows - 1 - r], ys[nrows - r]) {
+                found = true
+                break
+            }
+        }
+        v_div[c] = found
+    }
+    let h_div: Vec<bool> = Vec.filled<bool>(nrows - 1, false)
+    for r in 0..(nrows - 1) {
+        let found = false
+        for c in 0..ncols {
+            if has_h_edge(h_rules, ys[nrows - 1 - r], xs[c], xs[c + 1]) {
+                found = true
+                break
+            }
+        }
+        h_div[r] = found
+    }
+    let colspans: Vec<Vec<u64>> = Vec.with_capacity<Vec<u64>>(total_r)
+    let rowspans: Vec<Vec<u64>> = Vec.with_capacity<Vec<u64>>(total_r)
+    let covered: Vec<Vec<bool>> = Vec.with_capacity<Vec<bool>>(total_r)
+    for _ in 0..total_r {
+        colspans.push(Vec.filled<u64>(ncols, 1))
+        rowspans.push(Vec.filled<u64>(ncols, 1))
+        covered.push(Vec.filled<bool>(ncols, false))
+    }
+    let any_span: bool = false
+    for r in 0..nrows {
+        let gr = r + r_off
+        let y_bot = ys[nrows - 1 - r]
+        let y_top = ys[nrows - r]
+        for c in 0..ncols {
+            if covered[gr][c] { continue }
+            if grid[gr][c].trim().is_empty() { continue }
+            let cs: u64 = 1
+            while c + cs < ncols && v_div[c + cs - 1] && !has_v_edge(v_rules, xs[c + cs], y_bot, y_top) {
+                if covered[gr][c + cs] || !grid[gr][c + cs].trim().is_empty() {
+                    break
+                }
+                cs += 1
+            }
+            let rs: u64 = 1
+            while r + rs < nrows && h_div[r + rs - 1] {
+                let ny_bot = ys[nrows - 1 - (r + rs)]
+                let ny_top = ys[nrows - (r + rs)]
+                let ok: bool = true
+                for dc in 0..cs {
+                    let cc = c + dc
+                    if covered[r + rs + r_off][cc] || !grid[r + rs + r_off][cc].trim().is_empty() {
+                        ok = false
+                        break
+                    }
+                    if has_h_edge(h_rules, ny_top, xs[cc], xs[cc + 1]) {
+                        ok = false
+                        break
+                    }
+                    if dc > 0 && has_v_edge(v_rules, xs[cc], ny_bot, ny_top) {
+                        ok = false
+                        break
+                    }
+                }
+                if !ok { break }
+                rs += 1
+            }
+            if cs > 1 || rs > 1 {
+                any_span = true
+                colspans[gr][c] = cs
+                rowspans[gr][c] = rs
+                for dr in 0..rs {
+                    for dc in 0..cs {
+                        if dr > 0 || dc > 0 {
+                            covered[gr + dr][c + dc] = true
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if !any_span {
+        return ""
+    }
+    // Project out completely empty rows/cols (matching clean_and_validate_table) while
+    // decrementing any spans crossing dropped tracks.
+    let keep_col: Vec<bool> = Vec.filled<bool>(ncols, false)
+    let keep_row: Vec<bool> = Vec.filled<bool>(total_r, false)
+    for r in 0..total_r {
+        for c in 0..ncols {
+            if c < grid[r].len() && !grid[r][c].trim().is_empty() {
+                keep_col[c] = true
+                keep_row[r] = true
+            }
+        }
+    }
+    let out_rows: Vec<Vec<str>> = []
+    let out_cs: Vec<Vec<u64>> = []
+    let out_rs: Vec<Vec<u64>> = []
+    let out_cov: Vec<Vec<bool>> = []
+    let kept_any_span: bool = false
+    for r in 0..total_r {
+        if !keep_row[r] { continue }
+        let nr: Vec<str> = []
+        let ncs: Vec<u64> = []
+        let nrs: Vec<u64> = []
+        let ncov: Vec<bool> = []
+        for c in 0..ncols {
+            if !keep_col[c] { continue }
+            nr.push(if c < grid[r].len() { grid[r][c].clone() } else { "" })
+            let cs_orig = colspans[r][c]
+            let rs_orig = rowspans[r][c]
+            let eff_cs: u64 = 0
+            let eff_rs: u64 = 0
+            for dc in 0..cs_orig {
+                if c + dc < ncols && keep_col[c + dc] { eff_cs += 1 }
+            }
+            for dr in 0..rs_orig {
+                if r + dr < total_r && keep_row[r + dr] { eff_rs += 1 }
+            }
+            if eff_cs == 0 { eff_cs = 1 }
+            if eff_rs == 0 { eff_rs = 1 }
+            if !covered[r][c] && (eff_cs > 1 || eff_rs > 1) {
+                kept_any_span = true
+            }
+            ncs.push(eff_cs)
+            nrs.push(eff_rs)
+            ncov.push(covered[r][c])
+        }
+        out_rows.push(move nr)
+        out_cs.push(move ncs)
+        out_rs.push(move nrs)
+        out_cov.push(move ncov)
+    }
+    if !kept_any_span {
+        return ""
+    }
+    build_html_table_spans(out_rows, out_cs, out_rs, out_cov)
 }
 
 // 1pt-binned horizontal occupancy histogram column splitter for booktabs tables.
@@ -493,6 +686,7 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan], 
                             }
                         }
                         let final_grid = grid
+                        let has_unruled_hdr: bool = false
                         if hdr_spans.len() >= 2 {
                             let hdr_lines = group_spans_to_lines_with_gap(hdr_spans, 0.30, false)
                             let hdr_row: Vec<str> = Vec.with_capacity<str>(ncols)
@@ -524,6 +718,7 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan], 
                                     prep.push(final_grid[rr].clone())
                                 }
                                 final_grid = move prep
+                                has_unruled_hdr = true
                                 // Mark covered header prose lines as used so they aren't duplicated above the table.
                                 for li in 0..lines.len() {
                                     if used[li] { continue }
@@ -536,9 +731,10 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan], 
                                 }
                             }
                         }
+                        let span_html = compute_ruled_span_html(final_grid, xs, ys, h_rules, v_rules, has_unruled_hdr)
                         if clean_and_validate_table(move final_grid) is .Some(clean_grid) {
                             for k in 0..band_idxs.len() { used[band_idxs[k]] = true }
-                            tables.push(RuledTable { x0: bx0, y0: by0, x1: bx1, y1: by1, rows: move clean_grid })
+                            tables.push(RuledTable { x0: bx0, y0: by0, x1: bx1, y1: by1, rows: move clean_grid, html: move span_html })
                         }
                     }
                 } else {
@@ -599,7 +795,8 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan], 
                                     })
                                 }
                             }
-                            if hdr_spans.len() >= 2 {
+                            let has_unruled_hdr: bool = false
+                        if hdr_spans.len() >= 2 {
                                 let hdr_lines = group_spans_to_lines_with_gap(hdr_spans, 0.30, false)
                                 let hdr_row: Vec<str> = Vec.with_capacity<str>(ncols)
                                 for _ in 0..ncols { hdr_row.push("") }
@@ -641,7 +838,7 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan], 
                             }
                             if clean_and_validate_table(move final_grid) is .Some(clean_grid) {
                                 for k in 0..band_idxs.len() { used[band_idxs[k]] = true }
-                                tables.push(RuledTable { x0: bx0, y0: by0, x1: bx1, y1: by1, rows: move clean_grid })
+                                tables.push(RuledTable { x0: bx0, y0: by0, x1: bx1, y1: by1, rows: move clean_grid, html: "" })
                             }
                         }
                     }
@@ -1006,7 +1203,7 @@ fn detect_borderless_tables(
                                 used_rem[li] = true
                             }
                         }
-                        tables.push(RuledTable { x0: tx0, y0: ty0, x1: tx1, y1: ty1, rows: move clean_grid })
+                        tables.push(RuledTable { x0: tx0, y0: ty0, x1: tx1, y1: ty1, rows: move clean_grid, html: "" })
                     }
                 }
             }
@@ -1346,7 +1543,7 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
                         blocks.push(block_paragraph(bytes_take_str(mut para_buf)))
                         has_para = false
                     }
-                    blocks.push(block_table(tables[ti].rows.clone()))
+                    blocks.push(block_table_html(tables[ti].rows.clone(), tables[ti].html))
                     inserted_tables[ti] = true
                     has_last_h = false
                 }
@@ -1441,7 +1638,7 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
         }
         for ti in 0..tables.len() {
             if !inserted_tables[ti] {
-                blocks.push(block_table(tables[ti].rows.clone()))
+                blocks.push(block_table_html(tables[ti].rows.clone(), tables[ti].html))
             }
         }
 

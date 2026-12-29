@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check-test-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood toolchain
+        run: |
+          curl -fsSL https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz -o /tmp/blood.tar.gz
+          mkdir -p "$HOME/.blood/toolchains/v0.0.26" "$HOME/.blood/bin"
+          tar -xzf /tmp/blood.tar.gz -C "$HOME/.blood/toolchains/v0.0.26" --strip-components=1
+          ln -sf "$HOME/.blood/toolchains/v0.0.26/bin/blood" "$HOME/.blood/bin/blood"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Type-check and run tests
+        run: |
+          blood check
+          blood test
+
+      - name: Build native binaries and freestanding Wasm
+        run: |
+          mkdir -p dist
+          blood build --opt z --lto full -o dist/bloodread-optz
+          strip dist/bloodread-optz
+          blood build --opt 3 --lto full -o dist/bloodread-opt3
+          strip dist/bloodread-opt3
+          blood build --emit cdylib --target wasm32-unknown --opt z -o dist/bloodread_lib.wasm
+          ls -lh dist/
+
+      - name: Smoke-test Python & Tier-1 escalation wrappers
+        run: |
+          python3 - <<'PY'
+          import sys, tempfile
+          from pathlib import Path
+          sys.path.insert(0, "bindings/python")
+          import bloodread
+          with tempfile.TemporaryDirectory() as td:
+              p = Path(td) / "sample.html"
+              p.write_text("<h1>Hello</h1><table><tr><th colspan='2'>AB</th></tr><tr><td>1</td><td>2</td></tr></table>")
+              md = bloodread.read_markdown(p, binary="dist/bloodread-opt3")
+              assert "# Hello" in md and 'colspan="2"' in md, md
+              ast = bloodread.read_json(p, binary="dist/bloodread-opt3")
+              assert ast["format"] == "html" and ast["page_count"] == 1
+          PY
+          python3 examples/tier1_escalate.py --help > /dev/null
+          python3 -m py_compile examples/tier1_escalate.py bindings/python/bloodread/__init__.py
+
+      - name: Smoke-test Node Wasm wrapper
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Node Wasm smoke test
+        run: |
+          node -e '
+            const br = require("./bindings/node");
+            (async () => {
+              await br.init("./dist/bloodread_lib.wasm");
+              const md = br.parseMarkdown(Buffer.from("<h1>Hi</h1><p>World</p>"), "demo.html");
+              if (!md.includes("# Hi") || !md.includes("World")) throw new Error("unexpected: " + md);
+              console.log("Node Wasm smoke test OK");
+            })();
+          '

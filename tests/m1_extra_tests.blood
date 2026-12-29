@@ -54,8 +54,11 @@ test "docx pads gridSpan merged cells" {
     let archive = build_zip([TestFile { name: "word/document.xml", body: xml, compress: true }])
     let doc = parse_bytes(archive, "merged.docx")?
     let md = to_markdown(doc)
-    assert md.contains("| Span |  | End |\n")
-    assert md.contains("| A | B | C |\n")
+    assert md.contains("<th colspan=\"2\">Span</th><th>End</th>")
+    assert md.contains("<tr><td>A</td><td>B</td><td>C</td></tr>")
+    let js = to_json(doc)
+    assert js.contains("[\"Span\",\"\",\"End\"]")
+    assert js.contains("\"html\":\"<table>")
 }
 
 test "mcp server handles initialize list and tool calls via MemFs" {

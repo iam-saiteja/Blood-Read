@@ -19,6 +19,7 @@ pub struct Block {
     pub level: u8,
     pub text: str,
     pub rows: Vec<Vec<str>>,
+    pub html: str,
 }
 
 pub struct Page {
@@ -67,27 +68,31 @@ pub fn bytes_take_trimmed_str(mut b: std.bytes.Bytes) -> str {
 }
 
 pub fn block_heading(level: u8, text: str) -> Block {
-    Block { kind: .Heading, level: level, text: text.clone(), rows: [] }
+    Block { kind: .Heading, level: level, text: text.clone(), rows: [], html: "" }
 }
 
 pub fn block_paragraph(text: str) -> Block {
-    Block { kind: .Paragraph, level: 0, text: text.clone(), rows: [] }
+    Block { kind: .Paragraph, level: 0, text: text.clone(), rows: [], html: "" }
 }
 
 pub fn block_list_item(level: u8, text: str) -> Block {
-    Block { kind: .ListItem, level: level, text: text.clone(), rows: [] }
+    Block { kind: .ListItem, level: level, text: text.clone(), rows: [], html: "" }
 }
 
 pub fn block_code(text: str) -> Block {
-    Block { kind: .Code, level: 0, text: text.clone(), rows: [] }
+    Block { kind: .Code, level: 0, text: text.clone(), rows: [], html: "" }
 }
 
 pub fn block_quote(text: str) -> Block {
-    Block { kind: .Quote, level: 0, text: text.clone(), rows: [] }
+    Block { kind: .Quote, level: 0, text: text.clone(), rows: [], html: "" }
 }
 
 pub fn block_table(move rows: Vec<Vec<str>>) -> Block {
-    Block { kind: .Table, level: 0, text: "", rows: move rows }
+    Block { kind: .Table, level: 0, text: "", rows: move rows, html: "" }
+}
+
+pub fn block_table_html(move rows: Vec<Vec<str>>, html: str) -> Block {
+    Block { kind: .Table, level: 0, text: "", rows: move rows, html: html.clone() }
 }
 
 pub fn block_kind_name(k: BlockKind) -> str {
