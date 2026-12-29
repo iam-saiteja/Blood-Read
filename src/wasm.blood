@@ -1,0 +1,45 @@
+namespace bloodread
+
+// Freestanding WebAssembly / C-ABI entrypoint (zero OS/Fs/Process imports).
+// Parses PDF, DOCX, XLSX, PPTX, EPUB, HTML, CSV, or TSV directly from memory.
+// Returns output byte length written into `out_buf` (<= out_buf.len()),
+// or negative error code:
+//   -1 = unsupported format
+//   -2 = invalid/corrupted archive
+//   -3 = invalid UTF-8
+//   -4 = malformed document
+//   -5 = decompressed entry exceeds safety cap
+//   -6 = output buffer too small (required length written to `out_needed` if non-empty)
+
+fn encode_doc_into(data: [u8], name: [u8], as_json: bool, mut out_buf: [u8], mut out_needed: u32) -> i32 {
+    let nb = std.bytes.Bytes.new()
+    nb.push_bytes(name)
+    let source = nb.into_str_lossy()
+    let doc = parse_bytes(data, source) catch {
+        ReadError.UnsupportedFormat => return -1,
+        ReadError.InvalidArchive => return -2,
+        ReadError.InvalidUtf8 => return -3,
+        ReadError.Malformed => return -4,
+        ReadError.OutputTooLarge => return -5,
+    }
+    let rendered = if as_json { to_json(doc) } else { to_markdown(doc) }
+    let rb: [u8] = rendered
+    out_needed = rb.len().to_u32()
+    if rb.len() > out_buf.len() {
+        return -6
+    }
+    for i in 0..rb.len() {
+        out_buf[i] = rb[i]
+    }
+    rb.len().to_i32()
+}
+
+@export("bloodread_parse_md")
+pub fn wasm_parse_md(data: [u8], name: [u8], mut out_buf: [u8], mut out_needed: u32) -> i32 {
+    encode_doc_into(data, name, false, mut out_buf, mut out_needed)
+}
+
+@export("bloodread_parse_json")
+pub fn wasm_parse_json(data: [u8], name: [u8], mut out_buf: [u8], mut out_needed: u32) -> i32 {
+    encode_doc_into(data, name, true, mut out_buf, mut out_needed)
+}
