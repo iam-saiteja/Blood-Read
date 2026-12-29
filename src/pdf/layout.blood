@@ -354,7 +354,16 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
                             hits += 1
                         }
                     }
-                    if hits > 0 {
+                    // Reject framed single-column prose boxes (e.g. callout/prompt boxes with >260 chars in one cell).
+                    let max_cell_len: u64 = 0
+                    for rr in 0..nrows {
+                        for cc in 0..ncols {
+                            if grid[rr][cc].len() > max_cell_len {
+                                max_cell_len = grid[rr][cc].len()
+                            }
+                        }
+                    }
+                    if hits > 0 && max_cell_len <= 260 {
                         for k in 0..band_idxs.len() { used[band_idxs[k]] = true }
                         tables.push(RuledTable { x0: bx0, y0: by0, x1: bx1, y1: by1, rows: move grid })
                     }
@@ -412,7 +421,276 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
             remaining.push(clone_line(lines[li]))
         }
     }
-    (move tables, move remaining)
+    // Second pass: detect borderless (rule-free) tables from consecutive aligned multi-cell rows.
+    let final_lines = detect_borderless_tables(mut tables, remaining, raw_spans)
+    (move tables, move final_lines)
+}
+
+fn line_inside_any_table(l: LayoutLine, tables: [RuledTable]) -> bool {
+    let cx = (l.x0 + l.x1) * 0.5
+    let cy = (l.y0 + l.y1) * 0.5
+    for i in 0..tables.len() {
+        let t = tables[i]
+        if cx >= t.x0 - 4.0 && cx <= t.x1 + 4.0 && cy >= t.y0 - 4.0 && cy <= t.y1 + 4.0 {
+            return true
+        }
+    }
+    false
+}
+
+fn has_digit_token(s: str) -> bool {
+    let b: [u8] = s
+    for i in 0..b.len() {
+        if b[i] >= '0' && b[i] <= '9' {
+            return true
+        }
+    }
+    false
+}
+
+// Detect borderless tables (no vertical/horizontal rules required) by grouping
+// unconsumed fine-grained token rows with >= 3 aligned rows and >= 2 columns.
+// Carefully skips 2-column prose (where both chunks are long sentences without digits/short labels).
+// Time: O(n log n). Space: O(n).
+fn detect_borderless_tables(
+    mut tables: Vec<RuledTable>,
+    remaining: Vec<LayoutLine>,
+    raw_spans: [TextSpan],
+) -> Vec<LayoutLine> {
+    let free_spans: Vec<TextSpan> = []
+    for i in 0..raw_spans.len() {
+        let s = raw_spans[i]
+        if s.rotated { continue }
+        let cx = (s.x0 + s.x1) * 0.5
+        let cy = (s.y0 + s.y1) * 0.5
+        let blocked: bool = false
+        for ti in 0..tables.len() {
+            let t = tables[ti]
+            if cx >= t.x0 - 4.0 && cx <= t.x1 + 4.0 && cy >= t.y0 - 4.0 && cy <= t.y1 + 4.0 {
+                blocked = true
+                break
+            }
+        }
+        if !blocked {
+            free_spans.push(TextSpan {
+                x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y1,
+                font_size: s.font_size, is_bold: s.is_bold, rotated: false, text: s.text.clone(),
+            })
+        }
+    }
+    if free_spans.len() < 6 {
+        return remaining.clone()
+    }
+    let cells = group_spans_to_lines_with_gap(mut free_spans, 0.45, false)
+    if cells.len() < 6 {
+        return remaining.clone()
+    }
+    // Group cells into distinct Y-rows (descending Y, 4pt tolerance).
+    let order: Vec<u64> = Vec.with_capacity<u64>(cells.len())
+    for i in 0..cells.len() { order.push(i) }
+    order.sort_by { a, b =>
+        let dy = cells[b].y0 - cells[a].y0
+        if f64_abs(dy) > 3.5 {
+            if dy < 0.0 { .Less } else { .Greater }
+        } else if cells[a].x0 < cells[b].x0 {
+            .Less
+        } else if cells[a].x0 > cells[b].x0 {
+            .Greater
+        } else {
+            .Equal
+        }
+    }
+    let row_starts: Vec<u64> = [0]
+    let row_ys: Vec<f64> = [cells[order[0]].y0]
+    let row_counts: Vec<u64> = []
+    let cur_cnt: u64 = 1
+    let cur_y = cells[order[0]].y0
+    for i in 1..order.len() {
+        let y = cells[order[i]].y0
+        if f64_abs(y - cur_y) <= 3.8 {
+            cur_cnt += 1
+        } else {
+            row_counts.push(cur_cnt)
+            row_starts.push(i)
+            row_ys.push(y)
+            cur_y = y
+            cur_cnt = 1
+        }
+    }
+    row_counts.push(cur_cnt)
+    let nrows_total = row_counts.len()
+    let used_rem: Vec<bool> = Vec.filled<bool>(remaining.len(), false)
+
+    // Scan runs of tabular rows: a row is tabular when it has >= 3 cells, OR 2 cells where
+    // the cells have a meaningful gap (>= 14pt) and at least one cell is short (<= 34 chars) or numeric.
+    let r: u64 = 0
+    while r < nrows_total {
+        let is_tab_row = false
+        let rs0 = row_starts[r]
+        let rc0 = row_counts[r]
+        if rc0 >= 3 {
+            let numeric_or_short: u64 = 0
+            for k in 0..rc0 {
+                let c = cells[order[rs0 + k]]
+                if c.text.len() <= 24 || has_digit_token(c.text) { numeric_or_short += 1 }
+            }
+            if numeric_or_short >= 2 { is_tab_row = true }
+        } else if rc0 == 2 {
+            let c0 = cells[order[rs0]]
+            let c1 = cells[order[rs0 + 1]]
+            let gap = c1.x0 - c0.x1
+            let fs = if c0.font_size > c1.font_size { c0.font_size } else { c1.font_size }
+            if gap >= fs * 1.4 && (c0.text.len() <= 38 || c1.text.len() <= 38) && (has_digit_token(c0.text) || has_digit_token(c1.text) || c0.text.starts_with("•") || c0.text.len() <= 24 || c1.text.len() <= 24) {
+                is_tab_row = true
+            }
+        }
+        if !is_tab_row {
+            r += 1
+            continue
+        }
+        let r_end = r + 1
+        let prev_y = row_ys[r]
+        while r_end < nrows_total {
+            let ry = row_ys[r_end]
+            let y_gap = prev_y - ry
+            if y_gap > 28.0 || y_gap < 0.0 {
+                break
+            }
+            let rsk = row_starts[r_end]
+            let rck = row_counts[r_end]
+            let ok: bool = false
+            if rck >= 3 {
+                ok = true
+            } else if rck == 2 {
+                let ca = cells[order[rsk]]
+                let cb = cells[order[rsk + 1]]
+                let fs = if ca.font_size > cb.font_size { ca.font_size } else { cb.font_size }
+                if cb.x0 - ca.x1 >= fs * 1.1 {
+                    ok = true
+                }
+            }
+            if !ok { break }
+            prev_y = ry
+            r_end += 1
+        }
+        let run_len = r_end - r
+        if run_len >= 3 {
+            let band_lines: Vec<LayoutLine> = []
+            let tx0: f64 = 1000000.0
+            let ty0: f64 = 1000000.0
+            let tx1: f64 = 0.0 - 1000000.0
+            let ty1: f64 = 0.0 - 1000000.0
+            let multi_3plus: u64 = 0
+            for rr in r..r_end {
+                let rs_i = row_starts[rr]
+                let rc_i = row_counts[rr]
+                if rc_i >= 3 { multi_3plus += 1 }
+                for k in 0..rc_i {
+                    let c = cells[order[rs_i + k]]
+                    if c.x0 < tx0 { tx0 = c.x0 }
+                    if c.y0 < ty0 { ty0 = c.y0 }
+                    if c.x1 > tx1 { tx1 = c.x1 }
+                    if c.y1 > ty1 { ty1 = c.y1 }
+                    band_lines.push(clone_line(c))
+                }
+            }
+            let cols = infer_col_splits(band_lines, tx0 - 2.0, tx1 + 2.0)
+            let ncols = if cols.len() >= 2 { cols.len() - 1 } else { 0 }
+            // Precision guard: reject mixed-font header banners and 2-column prose pages.
+            let min_fs: f64 = 1000.0
+            let max_fs: f64 = 0.0
+            let short_or_num: u64 = 0
+            let max_tok_len: u64 = 0
+            for bi in 0..band_lines.len() {
+                let c = band_lines[bi]
+                if c.font_size < min_fs { min_fs = c.font_size }
+                if c.font_size > max_fs { max_fs = c.font_size }
+                if c.text.len() > max_tok_len { max_tok_len = c.text.len() }
+                if c.text.len() <= 26 || has_digit_token(c.text) {
+                    short_or_num += 1
+                }
+            }
+            let uniform_font = min_fs > 0.0 && max_fs <= min_fs * 1.32
+            let accept: bool = false
+            if uniform_font && max_tok_len <= 95 {
+                if ncols >= 3 {
+                    // For 3+ columns require at least half of cells to be short/numeric.
+                    if short_or_num * 2 >= band_lines.len() {
+                        accept = true
+                    }
+                } else if ncols == 2 {
+                    let left_short: u64 = 0
+                    let right_short: u64 = 0
+                    let right_digit: u64 = 0
+                    let mid = cols[1]
+                    for bi in 0..band_lines.len() {
+                        let c = band_lines[bi]
+                        let cx = (c.x0 + c.x1) * 0.5
+                        if cx < mid {
+                            if c.text.len() <= 32 { left_short += 1 }
+                        } else {
+                            if c.text.len() <= 32 { right_short += 1 }
+                            if has_digit_token(c.text) { right_digit += 1 }
+                        }
+                    }
+                    if (left_short >= run_len && right_short >= run_len && right_digit >= 1) || (multi_3plus >= 2 && short_or_num * 2 >= band_lines.len()) {
+                        accept = true
+                    }
+                }
+            }
+            if accept && run_len <= 100 {
+                let grid: Vec<Vec<str>> = Vec.with_capacity<Vec<str>>(run_len)
+                for _ in 0..run_len {
+                    let rvec: Vec<str> = Vec.with_capacity<str>(ncols)
+                    for _ in 0..ncols { rvec.push("") }
+                    grid.push(move rvec)
+                }
+                for rr in 0..run_len {
+                    let rs_i = row_starts[r + rr]
+                    let rc_i = row_counts[r + rr]
+                    for k in 0..rc_i {
+                        let c = cells[order[rs_i + k]]
+                        let cx = (c.x0 + c.x1) * 0.5
+                        let c_idx: u64 = for ci in 0..ncols {
+                            if cx >= cols[ci] && cx <= cols[ci + 1] {
+                                break ci
+                            }
+                        } else { ncols - 1 }
+                        let existing = grid[rr][c_idx].clone()
+                        grid[rr][c_idx] = if existing.is_empty() { c.text.clone() } else { "$existing ${c.text}" }
+                    }
+                }
+                // Guard against empty degenerate grids & mark covered prose lines used.
+                let non_empty_cols: u64 = 0
+                for cc in 0..ncols {
+                    let has_any = for rr in 0..run_len {
+                        if !grid[rr][cc].is_empty() { break true }
+                    } else { false }
+                    if has_any { non_empty_cols += 1 }
+                }
+                if non_empty_cols >= 2 {
+                    for li in 0..remaining.len() {
+                        if used_rem[li] { continue }
+                        let l = remaining[li]
+                        let cx = (l.x0 + l.x1) * 0.5
+                        let cy = (l.y0 + l.y1) * 0.5
+                        if l.font_size <= max_fs * 1.05 && cx >= tx0 - 4.0 && cx <= tx1 + 4.0 && cy >= ty0 - 2.0 && cy <= ty1 + 2.0 {
+                            used_rem[li] = true
+                        }
+                    }
+                    tables.push(RuledTable { x0: tx0, y0: ty0, x1: tx1, y1: ty1, rows: move grid })
+                }
+            }
+        }
+        r = r_end
+    }
+    let out_lines: Vec<LayoutLine> = []
+    for li in 0..remaining.len() {
+        if !used_rem[li] {
+            out_lines.push(clone_line(remaining[li]))
+        }
+    }
+    out_lines
 }
 
 // Recursive XY-cut column ordering: splits on widest clean vertical gutter.

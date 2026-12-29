@@ -3,7 +3,7 @@
 A minimal, zero-dependency, universal **document → Markdown & JSON AST** engine written in **Blood**.
 
 - **Zero external runtime deps:** no Python, no Node, no PyTorch, no Poppler, no LibreOffice.
-- **Tiny footprint:** **`365 KB`** (`--opt z`) / **`579 KB`** (`--opt 3 --lto full`) stripped native binary, and **`246.3 KB` raw / `96.2 KB` gzip-9** freestanding **WebAssembly (`.wasm`)** with **zero imports**.
+- **Tiny footprint:** **`374 KB`** (`--opt z`) / **`590 KB`** (`--opt 3 --lto full`) stripped native binary, and **`253.6 KB` raw / `98.0 KB` gzip-9** freestanding **WebAssembly (`.wasm`)** with **zero imports**.
 - **Built-in deflate/zlib:** uses `std.compress.deflate` with reusable scratch buffers (`InflateScratch`).
 - **Predictable complexity:** single-pass `O(n)` streaming scanners, `O(n log n)` layout/table solving, `O(width + spans)` histogram table splitting, zero-copy byte-slice tokens, bounded extraction caps.
 
@@ -22,41 +22,41 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 | `arxiv_rag` | 19 | **`17.0 ms`** | `270.64 ms` *(15.9×)* | `85.04 ms` *(5.0×)* | `614.76 ms` *(36.2×)* |
 | `arxiv_llama` | 27 | **`19.3 ms`** | `481.23 ms` *(24.9×)* | `117.17 ms` *(6.1×)* | `870.08 ms` *(45.1×)* |
 | `irs_w9` | 6 | **`8.0 ms`** | `75.54 ms` *(9.4×)* | `29.36 ms` *(3.7×)* | `93.75 ms` *(11.7×)* |
-| **Total (68 pages)** | **68** | **`60.7 ms`** (`0.89 ms/pg`) | `1,113.2 ms` *(18.3×)* | `379.1 ms` *(6.2×)* | `2,653.7 ms` *(43.7×)* |
+| **Total (68 pages)** | **68** | **`56.5 ms`** (`0.83 ms/pg`) | `1,113.2 ms` *(19.7×)* | `379.1 ms` *(6.7×)* | `2,653.7 ms` *(47.0×)* |
 
-### 2. Latest `bloodread-opt3` Final Run vs `pdf_oxide` / `pymupdf` / `pypdf` / `markitdown`
+### 2. Latest `bloodread-opt3` Production Baseline vs `pdf_oxide` / `pymupdf` / `pypdf` / `markitdown`
 
-*(Latest `bloodread` metrics from [bench/results_final.json](bench/results_final.json); competitor rows from [bench/head_to_head.json](bench/head_to_head.json).)*
+*(Latest `bloodread` metrics from [bench/results_tables_v2.json](bench/results_tables_v2.json); competitor rows from [bench/head_to_head.json](bench/head_to_head.json).)*
 
 | Doc | Tool | Median ms | ms/pg | Peak RSS MB | Bytes | Headings | Tables | Tiny% (`≤3` chars) | Expect |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `arxiv_attention` (15p) | **`bloodread-opt3`** | **`15.2`** | **`1.01`** | **`5.16`** | 39,054 | **28** | 3 | **`5.8%`** | **`5/5`** |
+| `arxiv_attention` (15p) | **`bloodread-opt3`** | **`14.6`** | **`0.97`** | **`5.22`** | 39,054 | **28** | 3 | **`5.8%`** | **`5/5`** |
 | `arxiv_attention` (15p) | `pdf_oxide` *(warm: 285.0 ms)* | `449.5` | `29.97` | `71.50` | 41,650 | 4 | 4 | `22.6%` | `5/5` |
 | `arxiv_attention` (15p) | `pymupdf` *(warm: 146.5 ms)* | `363.8` | `24.25` | `58.90` | 39,668 | 0 | 0 | `23.4%` | `5/5` |
 | `arxiv_attention` (15p) | `pypdf` *(warm: 1071.4 ms)* | `1645.8` | `109.72` | `49.98` | 39,760 | 0 | 0 | `18.7%` | `5/5` |
 | `arxiv_attention` (15p) | `markitdown` | `4716.9` | `314.46` | `117.04` | 40,330 | 0 | 13 | `19.6%` | `4/5` |
-| `arxiv_rag` (19p) | **`bloodread-opt3`** | **`14.2`** | **`0.75`** | **`3.80`** | 70,275 | **37** | **7** | **`2.7%`** | **`3/3`** |
-| `arxiv_rag` (19p) | `pdf_oxide` *(warm: 270.6 ms)* | `532.1` | `28.01` | `60.23` | 74,761 | 35 | **7** | `12.6%` | `3/3` |
+| `arxiv_rag` (19p) | **`bloodread-opt3`** | **`12.6`** | **`0.66`** | **`3.87`** | 70,063 | **37** | **`9`** | **`2.6%`** | **`3/3`** |
+| `arxiv_rag` (19p) | `pdf_oxide` *(warm: 270.6 ms)* | `532.1` | `28.01` | `60.23` | 74,761 | 35 | 7 | `12.6%` | `3/3` |
 | `arxiv_rag` (19p) | `pymupdf` *(warm: 85.0 ms)* | `359.5` | `18.92` | `55.38` | 69,695 | 0 | 0 | `10.8%` | `3/3` |
 | `arxiv_rag` (19p) | `markitdown` | `3982.9` | `209.63` | `111.34` | 69,482 | 0 | 15 | `4.4%` | `3/3` |
-| `arxiv_llama` (27p) | **`bloodread-opt3`** | **`24.5`** | **`0.91`** | **`4.20`** | 91,691 | **33** | 14 | **`1.3%`** | **`3/3`** |
+| `arxiv_llama` (27p) | **`bloodread-opt3`** | **`19.3`** | **`0.71`** | **`4.20`** | 91,929 | **33** | 15 | **`0.8%`** | **`3/3`** |
 | `arxiv_llama` (27p) | `pdf_oxide` *(warm: 481.2 ms)* | `602.3` | `22.31` | `59.96` | 93,324 | 5 | 16 | `5.1%` | `3/3` |
 | `arxiv_llama` (27p) | `pymupdf` *(warm: 117.2 ms)* | `332.7` | `12.32` | `54.11` | 88,590 | 0 | 0 | `8.8%` | `3/3` |
 | `arxiv_llama` (27p) | `markitdown` | `5512.2` | `204.16` | `127.76` | 172,602 | 0 | 246* | `1.8%` | `3/3` |
-| `irs_w9` (6p) | **`bloodread-opt3`** | **`7.1`** | **`1.18`** | **`2.93`** | 38,640 | 24 | 2 | **`0.0%`** | **`2/2`** |
-| `irs_w9` (6p) | `pdf_oxide` *(warm: 75.5 ms)* | `241.0` | `40.17` | `52.49` | 38,942 | 26 | 4 | `0.4%` | `2/2` |
+| `irs_w9` (6p) | **`bloodread-opt3`** | **`7.2`** | **`1.21`** | **`2.94`** | 38,410 | **32** | **`4`** | **`0.0%`** | **`2/2`** |
+| `irs_w9` (6p) | `pdf_oxide` *(warm: 75.5 ms)* | `241.0` | `40.17` | `52.49` | 38,942 | 26 | **`4`** | `0.4%` | `2/2` |
 | `irs_w9` (6p) | `pymupdf` *(warm: 29.4 ms)* | `292.3` | `48.71` | `53.80` | 38,425 | 0 | 0 | `2.3%` | `2/2` |
 | `irs_w9` (6p) | `markitdown` | `3764.2` | `627.37` | `117.22` | 38,298 | 0 | 0 | `7.7%` | `2/2` |
 
-*\*`markitdown` emitted `172 KB` of output (vs `~90 KB` actual text) with `246` `| --- |` lines on `arxiv_llama` (over-segmentation). `bloodread` beats `pdf_oxide` on **`Tiny%` across every single PDF** (`0.0%`, `1.3%`, `2.7%`, `5.8%`), ties `pdf_oxide` on `arxiv_rag` tables (`7`), flags `arxiv_rag` page 2 (`confidence: 40, ["garbled_cmap", "complex_table"]`), and runs **`64.1 ms` cold across all 68 pages** (`17.4×` faster than warm in-process `pdf_oxide`). Note `pdf_oxide` ran via its Python binding, and ground-truth `NID`/`TEDS`/`MHS` scoring (`DP-Bench` / `OmniDocBench` / `Docling` / `Marker`) remains next.*
+*\*`markitdown` emitted `172 KB` of output (vs `~90 KB` actual text) with `246` `| --- |` lines on `arxiv_llama` (over-segmentation). Across all 5 PDFs (68 pages): **`bloodread-opt3` ties `pdf_oxide` on total tables (`31 / 31` — zero gaming, `14/14` expected tokens hit)**, **beats `pdf_oxide` on `Tiny%` on EVERY PDF (`0.0%`, `0.8%`, `2.6%`, `5.8%`)**, and finishes **all 68 pages cold in `56.5 ms` (`0.83 ms/pg`, `19.7×` faster than warm in-process `pdf_oxide` and `6.7×` faster than warm in-process `pymupdf`)**. Note `pdf_oxide` ran via its Python binding; public ground-truth `NID`/`TEDS`/`MHS` scoring (`DP-Bench` / `OmniDocBench` / `opendataloader-bench`) plus `Docling`/`Marker` remain the next step.*
 
 ### 3. Footprint Comparison
 
 | Artifact | Size |
 |---|---|
-| **`bloodread_lib.wasm`** (freestanding, 0 imports) | **`96.2 KB` gzip-9** (`246.3 KB` raw) |
-| **`bloodread --opt z`** (native stripped, full formats + MCP) | **`365 KB`** |
-| **`bloodread --opt 3 --lto full`** (native stripped, fastest) | **`579 KB`** |
+| **`bloodread_lib.wasm`** (freestanding, 0 imports) | **`98.0 KB` gzip-9** (`253.6 KB` raw) |
+| **`bloodread --opt z`** (native stripped, full formats + MCP) | **`374 KB`** |
+| **`bloodread --opt 3 --lto full`** (native stripped, fastest) | **`590 KB`** |
 | Competitor Python venv (`pymupdf` + `pypdf` + `pdf-oxide` + `markitdown[pdf]`) | `445 MB` |
 | Heavy ML parsers (Docling / Marker, reported) | `~1–1.8 GB+` |
 
@@ -67,7 +67,7 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 | Remove `std.sys.Process` from core `src/main.blood` (kept as library fn in `src/router.blood`) | Native `--opt z`: `527.4 KB` → **`364.1 KB`** (`-31%`) |
 | Two-resolution prose vs table span grouping + monospace width + trailing punct snap | `Tiny%`: `attention` `20.6% → 12.4%`, `rag` `24.1% → 16.0%`, `llama` `10.0% → 6.5%`, `irs_w9` `4.9% → 1.3%` |
 | Side-by-side table band grouping (`used_hr`) + global `body_fs` + subheadings | Total tables extracted: `16 → 24` (`arxiv_rag` `1 → 6`, `arxiv_llama` `9 → 12`), `irs_w9` headings `37 → 29` |
-| Orphan punct attach + `y_gap=340` / `min_hr=45` + shifted-glyph flag | **`Tiny%` beats `pdf_oxide` on ALL 5 PDFs** (`0.0%`, `1.3%`, `2.7%`, `5.8%`); tables **`24 → 26`**; `rag` page 2 flagged `garbled_cmap` |
+| Borderless aligned-row table solver + precision guard | **Tables `26 → 31` (ties `pdf_oxide` `31/31` with `14/14` expected tokens!)**, `arxiv_rag` `9` vs `7`, `irs_w9` `4` vs `4` |
 
 ## Browser Demo (`web/index.html`)
 
