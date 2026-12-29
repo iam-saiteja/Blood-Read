@@ -16,8 +16,11 @@ fn load_font(data: [u8], mut doc: PdfDoc, font_obj_num: u64, font_name: str, mut
     if pdf_dict_get(fbytes, ro.start, "BaseFont") is .Some(bfsp) {
         let bf = fbytes[bfsp.start..bfsp.end]
         if find_bytes(bf, "Bold", 0, bf.len()).is_some()
+            || find_bytes(bf, "bold", 0, bf.len()).is_some()
             || find_bytes(bf, "Black", 0, bf.len()).is_some()
+            || find_bytes(bf, "black", 0, bf.len()).is_some()
             || find_bytes(bf, "Heavy", 0, bf.len()).is_some()
+            || find_bytes(bf, "heavy", 0, bf.len()).is_some()
             || find_bytes(bf, "Semibold", 0, bf.len()).is_some()
             || find_bytes(bf, "Demi", 0, bf.len()).is_some()
             || find_bytes(bf, "Medi", 0, bf.len()).is_some()
@@ -227,19 +230,27 @@ fn collect_font_dict_refs(data: [u8], dict_start: u64, mut out: Vec<(str, u64)>)
     }
 }
 
-fn read_mediabox(data: [u8], sp: PdfSpan) -> Option<(f64, f64)> {
+fn read_mediabox(data: [u8], sp: PdfSpan) -> Option<(f64, f64, f64, f64)> {
     let items = pdf_array_items(data, sp)
     if items.len() < 4 { return .None }
     let .Some((x0, _)) = pdf_read_num(data, items[0].start) else { return .None }
     let .Some((y0, _)) = pdf_read_num(data, items[1].start) else { return .None }
     let .Some((x1, _)) = pdf_read_num(data, items[2].start) else { return .None }
     let .Some((y1, _)) = pdf_read_num(data, items[3].start) else { return .None }
-    .Some((abs_f64(x1 - x0), abs_f64(y1 - y0)))
+    let lx = if x0 < x1 { x0 } else { x1 }
+    let rx = if x0 > x1 { x0 } else { x1 }
+    let by = if y0 < y1 { y0 } else { y1 }
+    let ty = if y0 > y1 { y0 } else { y1 }
+    .Some((lx, by, rx, ty))
 }
 
 @derive(Copy)
 struct PageSpec {
     obj_num: u64,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
     width: f64,
     height: f64,
     inh_res_ref: Option<u64>,
@@ -249,8 +260,10 @@ fn walk_pages(
     data: [u8],
     mut doc: PdfDoc,
     node_num: u64,
-    inh_w: f64,
-    inh_h: f64,
+    inh_x0: f64,
+    inh_y0: f64,
+    inh_x1: f64,
+    inh_y1: f64,
     inh_res: Option<u64>,
     depth: u64,
     mut visited: Set<u64>,
@@ -266,12 +279,25 @@ fn walk_pages(
     if ro.start >= ro.end || b[ro.start] != '<' {
         return
     }
-    let w = inh_w
-    let h = inh_h
+    let bx0 = inh_x0
+    let by0 = inh_y0
+    let bx1 = inh_x1
+    let by1 = inh_y1
     if pdf_dict_get(b, ro.start, "MediaBox") is .Some(mb) {
-        if read_mediabox(b, mb) is .Some((mw, mh)) {
-            w = mw
-            h = mh
+        if read_mediabox(b, mb) is .Some((lx, ly, rx, ry)) {
+            bx0 = lx
+            by0 = ly
+            bx1 = rx
+            by1 = ry
+        }
+    }
+    // Prefer /CropBox when present so cropped spreads/margins never leak off-page text.
+    if pdf_dict_get(b, ro.start, "CropBox") is .Some(cbx) {
+        if read_mediabox(b, cbx) is .Some((lx, ly, rx, ry)) {
+            bx0 = lx
+            by0 = ly
+            bx1 = rx
+            by1 = ry
         }
     }
     let res = inh_res
@@ -296,12 +322,21 @@ fn walk_pages(
             }
         }
         for i in 0..kid_refs.len() {
-            walk_pages(data, mut doc, kid_refs[i], w, h, res, depth + 1, mut visited, mut scratch, mut out)
+            walk_pages(data, mut doc, kid_refs[i], bx0, by0, bx1, by1, res, depth + 1, mut visited, mut scratch, mut out)
         }
         return
     }
     if !is_pages {
-        out.push(PageSpec { obj_num: node_num, width: w, height: h, inh_res_ref: res })
+        out.push(PageSpec {
+            obj_num: node_num,
+            x0: bx0,
+            y0: by0,
+            x1: bx1,
+            y1: by1,
+            width: abs_f64(bx1 - bx0),
+            height: abs_f64(by1 - by0),
+            inh_res_ref: res,
+        })
     }
 }
 
@@ -445,7 +480,7 @@ pub fn parse_pdf(data: [u8], source: str) -> Document fails { ReadError } {
     }
     let specs: Vec<PageSpec> = []
     let visited: Set<u64> = Set.new()
-    walk_pages(data, mut doc, pages_root, 612.0, 792.0, .None, 0, mut visited, mut scratch, mut specs)
+    walk_pages(data, mut doc, pages_root, 0.0, 0.0, 612.0, 792.0, .None, 0, mut visited, mut scratch, mut specs)
 
     let raw_pages: Vec<PdfPageRaw> = Vec.with_capacity<PdfPageRaw>(specs.len())
     let stream_buf: Vec<u8> = Vec.with_capacity<u8>(32768)
@@ -535,6 +570,27 @@ pub fn parse_pdf(data: [u8], source: str) -> Document fails { ReadError } {
             }
             if !page_buf.is_empty() {
                 run_stream_with_xobjects(data, mut doc, page_buf, fonts, mut fmap, xmap.clone(), form_names.clone(), affine_id(), 0, mut scratch, mut raw)
+            }
+        }
+        // Clip spans outside the page /CropBox (or /MediaBox) so off-page spread text never leaks.
+        if spec.width > 10.0 && spec.height > 10.0 && !raw.spans.is_empty() {
+            let kept: Vec<TextSpan> = Vec.with_capacity<TextSpan>(raw.spans.len())
+            let dropped: bool = false
+            for si in 0..raw.spans.len() {
+                let sp = raw.spans[si]
+                let cx = (sp.x0 + sp.x1) * 0.5
+                let cy = (sp.y0 + sp.y1) * 0.5
+                if cx >= spec.x0 - 4.0 && cx <= spec.x1 + 4.0 && cy >= spec.y0 - 4.0 && cy <= spec.y1 + 4.0 {
+                    kept.push(TextSpan {
+                        x0: sp.x0, y0: sp.y0, x1: sp.x1, y1: sp.y1,
+                        font_size: sp.font_size, is_bold: sp.is_bold, rotated: sp.rotated, text: sp.text.clone(),
+                    })
+                } else {
+                    dropped = true
+                }
+            }
+            if dropped {
+                raw.spans = move kept
             }
         }
         raw_pages.push(move raw)

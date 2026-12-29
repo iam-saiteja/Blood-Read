@@ -100,8 +100,16 @@ pub fn group_spans_to_lines_with_gap(spans: [TextSpan], gap_factor: f64, snap_in
             if s.x1 > lx1 { lx1 = s.x1 }
             if s.y1 > ly1 { ly1 = s.y1 }
             if s.x0 < lx0 { lx0 = s.x0 }
-            // Anchor baseline to the larger (host) font so superscripts/subscripts don't drift it.
+            // Anchor baseline to the larger (host) font — unless a giant 1-char drop cap
+            // merges with normal body text, in which case keep the body font size!
             if s.font_size > lfs {
+                if lfs >= 6.0 && s.text.trim().len() == 1 && s.font_size >= lfs * 1.6 {
+                    // keep host body font size
+                } else {
+                    lfs = s.font_size
+                    ly0 = s.y0
+                }
+            } else if s.font_size >= 6.0 && buf.len() <= 2 && lfs >= s.font_size * 1.6 && s.text.trim().len() >= 1 {
                 lfs = s.font_size
                 ly0 = s.y0
             }
@@ -134,9 +142,9 @@ pub fn group_spans_to_lines_with_gap(spans: [TextSpan], gap_factor: f64, snap_in
 }
 
 pub fn group_spans_to_lines(spans: [TextSpan]) -> Vec<LayoutLine> {
-    // Keep prose line-merging below typical 2-column academic gutters (~11-15pt)
-    // while still merging normal inter-word spaces (0.25-0.35em, justified <=0.85em).
-    group_spans_to_lines_with_gap(spans, 0.92, true)
+    // Keep prose line-merging below tight 2-column gutters (~6-11pt) while still
+    // merging normal/justified inter-word spaces (0.22-0.55em).
+    group_spans_to_lines_with_gap(spans, 0.58, true)
 }
 
 fn cluster_coords(mut vals: Vec<f64>, tol: f64) -> Vec<f64> {
@@ -207,13 +215,13 @@ fn infer_col_splits(band: [LayoutLine], tx0: f64, tx1: f64) -> Vec<f64> {
         cuts.push(tx1)
         return cuts
     }
-    // Extract contiguous non-empty valleys of width >= 3pt between occupied runs.
+    // Extract contiguous non-empty valleys of width >= 2pt between occupied runs.
     let in_gap: bool = false
     let gap_start: u64 = 0
     let seen_ink: bool = false
     for b in 0..bins {
         if occ[b] > 0 {
-            if in_gap && seen_ink && b - gap_start >= 3 {
+            if in_gap && seen_ink && b - gap_start >= 2 {
                 let mid = tx0 + (gap_start.to_f64() + b.to_f64()) * 0.5
                 if mid > tx0 + 6.0 && mid < tx1 - 6.0 {
                     cuts.push(mid)
@@ -281,7 +289,7 @@ fn merge_collinear_v(mut segs: Vec<RuleSeg>, min_len: f64, mut out: Vec<RuleSeg>
 // Cluster horizontal rules by X-overlap + Y proximity so multiple tables per page stay separate.
 // Supports both full grids (H + V rules) and booktabs-style H-rule-only tables!
 // Takes BOTH fine-grained cell tokens (`cell_lines`) for crisp column splitting AND prose lines (`lines`).
-fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) -> (Vec<RuledTable>, Vec<LayoutLine>) {
+fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan], body_fs: f64) -> (Vec<RuledTable>, Vec<LayoutLine>) {
     let raw_h: Vec<RuleSeg> = []
     let raw_v: Vec<RuleSeg> = []
     for i in 0..rules.len() {
@@ -302,7 +310,7 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
     if h_rules.len() < 2 {
         let keep: Vec<LayoutLine> = Vec.with_capacity<LayoutLine>(lines.len())
         for i in 0..lines.len() { keep.push(clone_line(lines[i])) }
-        let final_lines = detect_borderless_tables(mut tables, keep, raw_spans)
+        let final_lines = detect_borderless_tables(mut tables, keep, raw_spans, body_fs)
         return (move tables, move final_lines)
     }
     // Sort horizontal rules top-down (descending y0).
@@ -335,8 +343,36 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
             let ov_l = if bx0 > hr.x0 { bx0 } else { hr.x0 }
             let ov_r = if bx1 < hr.x1 { bx1 } else { hr.x1 }
             let min_w = if (bx1 - bx0) < (hr.x1 - hr.x0) { bx1 - bx0 } else { hr.x1 - hr.x0 }
-            let x_match = (ov_r - ov_l) >= min_w * 0.60 && (hr.x1 - hr.x0) <= (bx1 - bx0) * 1.40 && (bx1 - bx0) <= (hr.x1 - hr.x0) * 1.40
+            let x_match = (ov_r - ov_l) >= min_w * 0.45 && (hr.x1 - hr.x0) <= (bx1 - bx0) * 1.60 && (bx1 - bx0) <= (hr.x1 - hr.x0) * 1.60
             if x_match && y_gap >= 0.0 {
+                // Do not merge stacked tables across a caption/prose separator gap (when no V-rule bridges it).
+                let split_here: bool = false
+                if y_gap > 16.0 {
+                    let has_v_bridge = for vk in 0..v_rules.len() {
+                        let vr = v_rules[vk]
+                        if vr.x0 >= bx0 - 4.0 && vr.x0 <= bx1 + 4.0 && vr.y0 <= hr.y0 + 4.0 && vr.y1 >= by0 - 4.0 {
+                            break true
+                        }
+                    } else { false }
+                    if !has_v_bridge {
+                        let bw = bx1 - bx0
+                        for li in 0..lines.len() {
+                            let l = lines[li]
+                            let lcy = (l.y0 + l.y1) * 0.5
+                            // Use horizontal overlap (not strict containment) because captions
+                            // are often wider than narrow centered booktabs tables!
+                            if lcy > hr.y0 + 1.0 && lcy < by0 - 1.0 && l.x1 >= bx0 && l.x0 <= bx1 {
+                                if is_caption_prefix(l.text) || (y_gap > 22.0 && l.x1 - l.x0 >= bw * 0.72 && l.text.len() >= 45) {
+                                    split_here = true
+                                    break
+                                }
+                            }
+                        }
+                    }
+                }
+                if split_here {
+                    break
+                }
                 used_hr[j] = true
                 if hr.x0 < bx0 { bx0 = hr.x0 }
                 if hr.x1 > bx1 { bx1 = hr.x1 }
@@ -360,6 +396,8 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
             for si in 0..raw_spans.len() {
                 let sp = raw_spans[si]
                 if sp.rotated { continue }
+                // Exclude large page/slide titles from ruled table cells so they remain headings.
+                if body_fs >= 3.5 && sp.font_size >= body_fs * 1.28 { continue }
                 let cx = (sp.x0 + sp.x1) * 0.5
                 let cy = (sp.y0 + sp.y1) * 0.5
                 if cx >= bx0 - 6.0 && cx <= bx1 + 6.0 && cy >= by0 - 2.0 && cy <= by1 + 2.0 {
@@ -375,6 +413,7 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
             for li in 0..lines.len() {
                 if used[li] { continue }
                 let l = lines[li]
+                if body_fs >= 3.5 && l.font_size >= body_fs * 1.28 { continue }
                 let cx = (l.x0 + l.x1) * 0.5
                 let cy = (l.y0 + l.y1) * 0.5
                 if cx >= bx0 - 6.0 && cx <= bx1 + 6.0 && cy >= by0 - 2.0 && cy <= by1 + 2.0 {
@@ -382,6 +421,18 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
                 }
             }
             if band_lines.len() >= 2 {
+                // Reject chart/figure frames (e.g. bar charts with Figure caption inside borders).
+                let band_has_fig: bool = false
+                for bi in 0..band_lines.len() {
+                    let bt = band_lines[bi].text
+                    if bt == "Figure" || bt == "Fig." || bt.starts_with("Figure ") || bt.starts_with("Fig. ") {
+                        band_has_fig = true
+                        break
+                    }
+                }
+                if band_has_fig {
+                    continue
+                }
                 if xs.len() >= 3 && ys.len() >= 3 {
                     // Exact ruled grid table (H + V lines).
                     let nrows = ys.len() - 1
@@ -403,7 +454,7 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
                             }
                         } else { .None }
                         let c_opt: Option<u64> = for c in 0..ncols {
-                            if cx >= xs[c] - 3.0 && cx <= xs[c + 1] + 3.0 {
+                            if cx >= xs[c] - 5.0 && cx <= xs[c + 1] + 5.0 {
                                 break .Some(c)
                             }
                         } else { .None }
@@ -417,7 +468,68 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
                     // even when legal/policy descriptions inside a cell exceed 260 chars.
                     let is_box_prose = ncols <= 1 || nrows <= 1
                     if hits > 0 && !is_box_prose {
-                        if clean_and_validate_table(move grid) is .Some(clean_grid) {
+                        // Capture an optional un-ruled header row sitting directly above the top border
+                        // (<= 30pt above `by1`, >= 2 cells aligning to columns `xs`).
+                        let hdr_spans: Vec<TextSpan> = []
+                        let hdr_y_max = by1 + 28.0
+                        for si in 0..raw_spans.len() {
+                            let sp = raw_spans[si]
+                            if sp.rotated { continue }
+                            if body_fs >= 3.5 && sp.font_size >= body_fs * 1.28 { continue }
+                            let cx = (sp.x0 + sp.x1) * 0.5
+                            let cy = (sp.y0 + sp.y1) * 0.5
+                            if cy > by1 + 1.0 && cy <= hdr_y_max && cx >= bx0 - 6.0 && cx <= bx1 + 6.0 {
+                                hdr_spans.push(TextSpan {
+                                    x0: sp.x0, y0: sp.y0, x1: sp.x1, y1: sp.y1,
+                                    font_size: sp.font_size, is_bold: sp.is_bold, rotated: false, text: sp.text.clone(),
+                                })
+                            }
+                        }
+                        let final_grid = grid
+                        if hdr_spans.len() >= 2 {
+                            let hdr_lines = group_spans_to_lines_with_gap(hdr_spans, 0.30, false)
+                            let hdr_row: Vec<str> = Vec.with_capacity<str>(ncols)
+                            for _ in 0..ncols { hdr_row.push("") }
+                            let hdr_hits: u64 = 0
+                            let hdr_is_cap: bool = false
+                            for hi in 0..hdr_lines.len() {
+                                let s = hdr_lines[hi]
+                                if is_caption_prefix(s.text) || s.text.len() > 80 {
+                                    hdr_is_cap = true
+                                    break
+                                }
+                                let cx = (s.x0 + s.x1) * 0.5
+                                let c_opt: Option<u64> = for c in 0..ncols {
+                                    if cx >= xs[c] - 5.0 && cx <= xs[c + 1] + 5.0 {
+                                        break .Some(c)
+                                    }
+                                } else { .None }
+                                if c_opt is .Some(ci) {
+                                    let ex = hdr_row[ci].clone()
+                                    if ex.is_empty() { hdr_hits += 1 }
+                                    hdr_row[ci] = if ex.is_empty() { s.text.clone() } else { "$ex ${s.text}" }
+                                }
+                            }
+                            if !hdr_is_cap && hdr_hits >= 2 {
+                                let prep: Vec<Vec<str>> = Vec.with_capacity<Vec<str>>(final_grid.len() + 1)
+                                prep.push(move hdr_row)
+                                for rr in 0..final_grid.len() {
+                                    prep.push(final_grid[rr].clone())
+                                }
+                                final_grid = move prep
+                                // Mark covered header prose lines as used so they aren't duplicated above the table.
+                                for li in 0..lines.len() {
+                                    if used[li] { continue }
+                                    let l = lines[li]
+                                    let cx = (l.x0 + l.x1) * 0.5
+                                    let cy = (l.y0 + l.y1) * 0.5
+                                    if cy > by1 + 1.0 && cy <= hdr_y_max && cx >= bx0 - 6.0 && cx <= bx1 + 6.0 && !is_caption_prefix(l.text) {
+                                        band_idxs.push(li)
+                                    }
+                                }
+                            }
+                        }
+                        if clean_and_validate_table(move final_grid) is .Some(clean_grid) {
                             for k in 0..band_idxs.len() { used[band_idxs[k]] = true }
                             tables.push(RuledTable { x0: bx0, y0: by0, x1: bx1, y1: by1, rows: move clean_grid })
                         }
@@ -462,7 +574,65 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
                                 let existing = grid[best_r][c_idx].clone()
                                 grid[best_r][c_idx] = if existing.is_empty() { s.text.clone() } else { "$existing ${s.text}" }
                             }
-                            if clean_and_validate_table(move grid) is .Some(clean_grid) {
+                            let final_grid = grid
+                            // Capture an optional un-ruled header row sitting directly above the top rule
+                            // (<= 30pt above `by1`, >= 2 cells aligning to inferred booktabs columns).
+                            let hdr_spans: Vec<TextSpan> = []
+                            let hdr_y_max = by1 + 28.0
+                            for si in 0..raw_spans.len() {
+                                let sp = raw_spans[si]
+                                if sp.rotated { continue }
+                                if body_fs >= 3.5 && sp.font_size >= body_fs * 1.28 { continue }
+                                let cx = (sp.x0 + sp.x1) * 0.5
+                                let cy = (sp.y0 + sp.y1) * 0.5
+                                if cy > by1 + 1.0 && cy <= hdr_y_max && cx >= bx0 - 6.0 && cx <= bx1 + 6.0 {
+                                    hdr_spans.push(TextSpan {
+                                        x0: sp.x0, y0: sp.y0, x1: sp.x1, y1: sp.y1,
+                                        font_size: sp.font_size, is_bold: sp.is_bold, rotated: false, text: sp.text.clone(),
+                                    })
+                                }
+                            }
+                            if hdr_spans.len() >= 2 {
+                                let hdr_lines = group_spans_to_lines_with_gap(hdr_spans, 0.30, false)
+                                let hdr_row: Vec<str> = Vec.with_capacity<str>(ncols)
+                                for _ in 0..ncols { hdr_row.push("") }
+                                let hdr_hits: u64 = 0
+                                let hdr_is_cap: bool = false
+                                for hi in 0..hdr_lines.len() {
+                                    let s = hdr_lines[hi]
+                                    if is_caption_prefix(s.text) || s.text.len() > 80 {
+                                        hdr_is_cap = true
+                                        break
+                                    }
+                                    let cx = (s.x0 + s.x1) * 0.5
+                                    let c_idx: u64 = for c in 0..ncols {
+                                        if cx >= cols[c] && cx <= cols[c + 1] {
+                                            break c
+                                        }
+                                    } else { ncols - 1 }
+                                    let ex = hdr_row[c_idx].clone()
+                                    if ex.is_empty() { hdr_hits += 1 }
+                                    hdr_row[c_idx] = if ex.is_empty() { s.text.clone() } else { "$ex ${s.text}" }
+                                }
+                                if !hdr_is_cap && hdr_hits >= 2 {
+                                    let prep: Vec<Vec<str>> = Vec.with_capacity<Vec<str>>(final_grid.len() + 1)
+                                    prep.push(move hdr_row)
+                                    for rr in 0..final_grid.len() {
+                                        prep.push(final_grid[rr].clone())
+                                    }
+                                    final_grid = move prep
+                                    for li in 0..lines.len() {
+                                        if used[li] { continue }
+                                        let l = lines[li]
+                                        let cx = (l.x0 + l.x1) * 0.5
+                                        let cy = (l.y0 + l.y1) * 0.5
+                                        if cy > by1 + 1.0 && cy <= hdr_y_max && cx >= bx0 - 6.0 && cx <= bx1 + 6.0 && !is_caption_prefix(l.text) {
+                                            band_idxs.push(li)
+                                        }
+                                    }
+                                }
+                            }
+                            if clean_and_validate_table(move final_grid) is .Some(clean_grid) {
                                 for k in 0..band_idxs.len() { used[band_idxs[k]] = true }
                                 tables.push(RuledTable { x0: bx0, y0: by0, x1: bx1, y1: by1, rows: move clean_grid })
                             }
@@ -479,7 +649,7 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
         }
     }
     // Second pass: detect borderless (rule-free) tables from consecutive aligned multi-cell rows.
-    let final_lines = detect_borderless_tables(mut tables, remaining, raw_spans)
+    let final_lines = detect_borderless_tables(mut tables, remaining, raw_spans, body_fs)
     (move tables, move final_lines)
 }
 
@@ -493,13 +663,25 @@ fn clean_and_validate_table(move rows: Vec<Vec<str>>) -> Option<Vec<Vec<str>>> {
     let keep_col: Vec<bool> = Vec.filled<bool>(nc, false)
     let keep_row: Vec<bool> = Vec.filled<bool>(nr, false)
     let non_empty: u64 = 0
+    let num_only: u64 = 0
     for r in 0..nr {
         let rc = rows[r].len()
         for c in 0..rc {
-            if c < nc && !rows[r][c].trim().is_empty() {
-                keep_col[c] = true
-                keep_row[r] = true
-                non_empty += 1
+            if c < nc {
+                let cell = rows[r][c].trim()
+                if !cell.is_empty() {
+                    keep_col[c] = true
+                    keep_row[r] = true
+                    non_empty += 1
+                    let cb: [u8] = cell
+                    let all_num = for k in 0..cb.len() {
+                        let ch = cb[k]
+                        if !((ch >= '0' && ch <= '9') || ch == '.' || ch == ',' || ch == '%' || ch == '-' || ch == '+' || ch == ' ') {
+                            break false
+                        }
+                    } else { true }
+                    if all_num { num_only += 1 }
+                }
             }
         }
     }
@@ -512,6 +694,10 @@ fn clean_and_validate_table(move rows: Vec<Vec<str>>) -> Option<Vec<Vec<str>>> {
     }
     let total_cells = rows_kept * cols_kept
     if (cols_kept >= 8 && non_empty * 100 < total_cells * 35) || (total_cells >= 12 && non_empty * 100 < total_cells * 25) {
+        return .None
+    }
+    // Reject sparse wide numeric grids (floating bar-chart data labels & axis ticks).
+    if cols_kept >= 5 && non_empty * 100 < total_cells * 55 && num_only * 100 >= non_empty * 70 {
         return .None
     }
     if cols_kept == nc && rows_kept == nr {
@@ -561,11 +747,13 @@ fn detect_borderless_tables(
     mut tables: Vec<RuledTable>,
     remaining: Vec<LayoutLine>,
     raw_spans: [TextSpan],
+    body_fs: f64,
 ) -> Vec<LayoutLine> {
     let free_spans: Vec<TextSpan> = Vec.with_capacity<TextSpan>(raw_spans.len())
     for i in 0..raw_spans.len() {
         let s = raw_spans[i]
         if s.rotated { continue }
+        if body_fs >= 3.5 && s.font_size >= body_fs * 1.25 { continue }
         let cx = (s.x0 + s.x1) * 0.5
         let cy = (s.y0 + s.y1) * 0.5
         let blocked: bool = false
@@ -663,6 +851,8 @@ fn detect_borderless_tables(
             }
             let rsk = row_starts[r_end]
             let rck = row_counts[r_end]
+            // Never merge across a Table / Figure caption row inside borderless runs.
+            if is_caption_prefix(cells[order[rsk]].text) { break }
             let ok: bool = false
             if rck >= 3 {
                 ok = true
@@ -716,8 +906,28 @@ fn detect_borderless_tables(
                 }
             }
             let uniform_font = min_fs > 0.0 && max_fs <= min_fs * 1.32
+            let has_chart_cap: bool = false
+            for bi in 0..band_lines.len() {
+                if is_caption_prefix(band_lines[bi].text) {
+                    has_chart_cap = true
+                    break
+                }
+            }
+            // Also reject sparse borderless chart data labels sitting below a Figure caption.
+            if !has_chart_cap && ncols >= 3 {
+                let near_fig = for li in 0..remaining.len() {
+                    let rl = remaining[li]
+                    let rcy = (rl.y0 + rl.y1) * 0.5
+                    if (rl.text.starts_with("Figure ") || rl.text.starts_with("Fig. ")) && rcy > ty1 && rcy <= ty1 + 96.0 && rl.x1 >= tx0 - 40.0 && rl.x0 <= tx1 + 40.0 {
+                        break true
+                    }
+                } else { false }
+                if near_fig && band_lines.len() * 100 < (run_len * ncols) * 80 {
+                    has_chart_cap = true
+                }
+            }
             let accept: bool = false
-            if uniform_font && max_tok_len <= 95 {
+            if uniform_font && !has_chart_cap && max_tok_len <= 95 {
                 if ncols >= 3 {
                     // For 3+ columns require at least half of cells to be short/numeric.
                     if short_or_num * 2 >= band_lines.len() {
@@ -727,10 +937,14 @@ fn detect_borderless_tables(
                     let left_short: u64 = 0
                     let right_short: u64 = 0
                     let right_digit: u64 = 0
+                    let has_prose_sent: bool = false
+                    let tot_len: u64 = 0
                     let mid = cols[1]
                     for bi in 0..band_lines.len() {
                         let c = band_lines[bi]
                         let cx = (c.x0 + c.x1) * 0.5
+                        tot_len += c.text.len()
+                        if c.text.contains(". ") || c.text.len() > 55 { has_prose_sent = true }
                         if cx < mid {
                             if c.text.len() <= 32 { left_short += 1 }
                         } else {
@@ -738,7 +952,8 @@ fn detect_borderless_tables(
                             if has_digit_token(c.text) { right_digit += 1 }
                         }
                     }
-                    if (left_short >= run_len && right_short >= run_len && right_digit >= 1) || (multi_3plus >= 2 && short_or_num * 2 >= band_lines.len()) {
+                    let avg_len = tot_len / band_lines.len()
+                    if !has_prose_sent && avg_len <= 28 && ((left_short >= run_len && right_short >= run_len && right_digit >= 1) || (multi_3plus >= 2 && short_or_num * 2 >= band_lines.len())) {
                         accept = true
                     }
                 }
@@ -846,7 +1061,7 @@ fn xy_order(lines: [LayoutLine], indices: [u64], depth: u64, mut out: Vec<u64>) 
         let l = lines[xs_sort[i]]
         let gap = l.x0 - max_right
         let right_cnt = k - i
-        if gap > best_gap && ((gap >= 11.5 && left_cnt >= 3 && right_cnt >= 3) || (gap >= 18.0 && left_cnt >= 2 && right_cnt >= 2)) {
+        if gap > best_gap && ((gap >= 5.5 && left_cnt >= 5 && right_cnt >= 5) || (gap >= 10.5 && left_cnt >= 3 && right_cnt >= 3) || (gap >= 18.0 && left_cnt >= 2 && right_cnt >= 2)) {
             best_gap = gap
             best_split = (max_right + l.x0) * 0.5
             found_split = true
@@ -939,12 +1154,24 @@ fn body_font_size(lines: [LayoutLine]) -> f64 {
     best_key.to_f64() / 10.0
 }
 
+fn is_caption_prefix(s: str) -> bool {
+    s == "Figure" || s == "Fig." || s == "Table" || s.starts_with("Figure ") || s.starts_with("Figure:") || s.starts_with("Fig. ") || s.starts_with("Fig.:") || s.starts_with("Table ") || s.starts_with("Table:")
+}
+
 fn is_bullet_line(s: str) -> Option<str> {
     if s.starts_with("- ") || s.starts_with("* ") {
         return .Some(s[2..s.len()].clone())
     }
     let b: [u8] = s
     if b.len() >= 4 && b[0] == 0xE2 && b[1] == 0x80 && b[2] == 0xA2 && b[3] == ' ' {
+        return .Some(s[4..s.len()].clone())
+    }
+    // Common UTF-8 3-byte geometric/arrow/dingbat list bullets (e.g. ⮚, ▸, ▪, ✓, ◆, ●).
+    if b.len() >= 4 && b[0] == 0xE2 && (b[1] == 0x96 || b[1] == 0x97 || b[1] == 0x9C || b[1] == 0x9E || b[1] == 0xAE) && b[3] == ' ' {
+        return .Some(s[4..s.len()].clone())
+    }
+    // Private-use bullet glyphs (e.g. Word/Symbol/Wingdings mapped into U+F0xx).
+    if b.len() >= 4 && b[0] == 0xEF && (b[1] == 0x82 || b[1] == 0x83) && b[3] == ' ' {
         return .Some(s[4..s.len()].clone())
     }
     .None
@@ -1079,8 +1306,8 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
             filtered.push(clone_line(l))
         }
 
-        let (tables, body_lines) = extract_tables(raw.rules, filtered, raw.spans)
-        let body_fs = if global_body_fs >= 6.0 { global_body_fs } else { body_font_size(body_lines) }
+        let (tables, body_lines) = extract_tables(raw.rules, filtered, raw.spans, global_body_fs)
+        let body_fs = if global_body_fs >= 3.5 { global_body_fs } else { body_font_size(body_lines) }
         let idxs: Vec<u64> = Vec.with_capacity<u64>(body_lines.len())
         for i in 0..body_lines.len() { idxs.push(i) }
         let ordered: Vec<u64> = Vec.with_capacity<u64>(body_lines.len())
@@ -1095,6 +1322,10 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
         let para_x0: f64 = 0.0
         let para_fs: f64 = body_fs
         let has_para: bool = false
+        let last_h_lvl: u8 = 0
+        let last_h_y: f64 = 0.0
+        let last_h_fs: f64 = 0.0
+        let has_last_h: bool = false
 
         for oi in 0..ordered.len() {
             let l = body_lines[ordered[oi]]
@@ -1106,28 +1337,48 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
                     }
                     blocks.push(block_table(tables[ti].rows.clone()))
                     inserted_tables[ti] = true
+                    has_last_h = false
                 }
             }
 
             let ratio = if body_fs > 0.0 { l.font_size / body_fs } else { 1.0 }
-            let reject_sent = looks_like_sentence_not_heading(l.text) && !(ratio >= 1.25 && l.text.len() <= 55 && !l.text.ends_with(",") && !l.text.ends_with(";") && !l.text.ends_with("-"))
-            let is_sub = bold_is_distinct && l.is_bold && is_numbered_subheading(l.text) && ratio >= 0.95
-            let is_bold_heading = bold_is_distinct && l.is_bold && ratio >= 0.96 && l.text.len() >= 3 && l.text.len() <= 80
-            let is_heading = !reject_sent && (ratio >= 1.16 || is_bold_heading || is_sub)
-            if is_heading {
-                if has_para {
-                    blocks.push(block_paragraph(bytes_take_str(mut para_buf)))
-                    has_para = false
-                }
-                let lvl: u8 = if ratio >= 1.65 { 1 } else if ratio >= 1.30 { 2 } else if is_sub && ratio < 1.15 { 4 } else { 3 }
-                blocks.push(block_heading(lvl, l.text))
-            } else if is_bullet_line(l.text) is .Some(item_text) {
+            let is_caption = is_caption_prefix(l.text) || l.text.starts_with("Source:")
+            let bullet_opt = is_bullet_line(l.text)
+            let reject_sent = looks_like_sentence_not_heading(l.text) && !(ratio >= 1.25 && l.text.len() <= 68 && !l.text.ends_with(",") && !l.text.ends_with(";") && !l.text.ends_with("-"))
+            let is_sub = bold_is_distinct && l.is_bold && is_numbered_subheading(l.text) && ratio >= 0.95 && !is_caption
+            let is_bold_heading = bold_is_distinct && l.is_bold && ratio >= 0.96 && l.text.len() >= 3 && l.text.len() <= 80 && !is_caption
+            let lb: [u8] = l.text
+            let is_dropcap_line = ratio >= 3.0 && lb.len() >= 20 && lb[0] >= 'A' && lb[0] <= 'Z' && lb[1] >= 'a' && lb[1] <= 'z' && (lb[1] == 't' || lb[1] == 'h' || lb[1] == 'o' || lb[1] == 'n' || lb[1] == 'i' || lb[1] == 'a' || lb[1] == 'e')
+            let is_heading = !is_dropcap_line && bullet_opt.is_none() && !reject_sent && !(is_caption && ratio < 1.35) && (ratio >= 1.16 || is_bold_heading || is_sub)
+            if bullet_opt is .Some(item_text) {
                 if has_para {
                     blocks.push(block_paragraph(bytes_take_str(mut para_buf)))
                     has_para = false
                 }
                 blocks.push(block_list_item(0, item_text))
+                has_last_h = false
+            } else if is_heading {
+                if has_para {
+                    blocks.push(block_paragraph(bytes_take_str(mut para_buf)))
+                    has_para = false
+                }
+                let lvl: u8 = if ratio >= 1.65 { 1 } else if ratio >= 1.30 { 2 } else if is_sub && ratio < 1.15 { 4 } else { 3 }
+                // Merge wrapped multi-line headings sharing the same level, size, and tight leading.
+                let h_gap = last_h_y - l.y0
+                if has_last_h && !blocks.is_empty() && lvl == last_h_lvl && f64_abs(l.font_size - last_h_fs) <= 1.2 && h_gap > 0.0 && h_gap <= last_h_fs * 1.65 {
+                    let prev_i = blocks.len() - 1
+                    let prev_t = blocks[prev_i].text.clone()
+                    blocks[prev_i].text = "$prev_t ${l.text}"
+                    last_h_y = l.y0
+                } else {
+                    blocks.push(block_heading(lvl, l.text))
+                    last_h_lvl = lvl
+                    last_h_y = l.y0
+                    last_h_fs = l.font_size
+                    has_last_h = true
+                }
             } else {
+                has_last_h = false
                 let gap_y = para_y - l.y0
                 let same_col = f64_abs(l.x0 - para_x0) <= 36.0
                 // Never emit a standalone trailing punctuation/delimiter or lone inline marker
