@@ -74,13 +74,15 @@ fn load_font(data: [u8], mut doc: PdfDoc, font_obj_num: u64, font_name: str, mut
         if pdf_read_u64(fbytes, fcsp.start) is .Some((v, _)) { first_char = v.to_u32() }
     }
     let widths_ref: Option<u64> = .None
+    let tmp_items: Vec<PdfSpan> = []
     if pdf_dict_get(fbytes, ro.start, "Widths") is .Some(wsp) {
         if pdf_as_ref(fbytes, wsp) is .Some(wr) {
             widths_ref = .Some(wr)
         } else {
-            let items = pdf_array_items(fbytes, wsp)
-            for k in 0..items.len() {
-                if pdf_read_num(fbytes, items[k].start) is .Some((wv, _)) {
+            pdf_array_items_into(fbytes, wsp, mut tmp_items)
+            info.widths.reserve(tmp_items.len())
+            for k in 0..tmp_items.len() {
+                if pdf_read_num(fbytes, tmp_items[k].start) is .Some((wv, _)) {
                     info.widths.insert(first_char + k.to_u32(), wv)
                 }
             }
@@ -96,9 +98,10 @@ fn load_font(data: [u8], mut doc: PdfDoc, font_obj_num: u64, font_name: str, mut
         if pdf_resolve(data, mut doc, wr, mut scratch) is .Some(wro) {
             let wb = pdf_obj_bytes(data, doc, wro)
             if wro.start < wro.end && wb[wro.start] == '[' {
-                let items = pdf_array_items(wb, PdfSpan { start: wro.start, end: wro.end })
-                for k in 0..items.len() {
-                    if pdf_read_num(wb, items[k].start) is .Some((wv, _)) {
+                pdf_array_items_into(wb, PdfSpan { start: wro.start, end: wro.end }, mut tmp_items)
+                info.widths.reserve(tmp_items.len())
+                for k in 0..tmp_items.len() {
+                    if pdf_read_num(wb, tmp_items[k].start) is .Some((wv, _)) {
                         info.widths.insert(first_char + k.to_u32(), wv)
                     }
                 }
@@ -573,23 +576,29 @@ pub fn parse_pdf(data: [u8], source: str) -> Document fails { ReadError } {
             }
         }
         // Clip spans outside the page /CropBox (or /MediaBox) so off-page spread text never leaks.
+        // Fast check first so normal uncropped pages perform zero extra allocations or clones!
         if spec.width > 10.0 && spec.height > 10.0 && !raw.spans.is_empty() {
-            let kept: Vec<TextSpan> = Vec.with_capacity<TextSpan>(raw.spans.len())
-            let dropped: bool = false
-            for si in 0..raw.spans.len() {
+            let any_out = for si in 0..raw.spans.len() {
                 let sp = raw.spans[si]
                 let cx = (sp.x0 + sp.x1) * 0.5
                 let cy = (sp.y0 + sp.y1) * 0.5
-                if cx >= spec.x0 - 4.0 && cx <= spec.x1 + 4.0 && cy >= spec.y0 - 4.0 && cy <= spec.y1 + 4.0 {
-                    kept.push(TextSpan {
-                        x0: sp.x0, y0: sp.y0, x1: sp.x1, y1: sp.y1,
-                        font_size: sp.font_size, is_bold: sp.is_bold, rotated: sp.rotated, text: sp.text.clone(),
-                    })
-                } else {
-                    dropped = true
+                if cx < spec.x0 - 4.0 || cx > spec.x1 + 4.0 || cy < spec.y0 - 4.0 || cy > spec.y1 + 4.0 {
+                    break true
                 }
-            }
-            if dropped {
+            } else { false }
+            if any_out {
+                let kept: Vec<TextSpan> = Vec.with_capacity<TextSpan>(raw.spans.len())
+                for si in 0..raw.spans.len() {
+                    let sp = raw.spans[si]
+                    let cx = (sp.x0 + sp.x1) * 0.5
+                    let cy = (sp.y0 + sp.y1) * 0.5
+                    if cx >= spec.x0 - 4.0 && cx <= spec.x1 + 4.0 && cy >= spec.y0 - 4.0 && cy <= spec.y1 + 4.0 {
+                        kept.push(TextSpan {
+                            x0: sp.x0, y0: sp.y0, x1: sp.x1, y1: sp.y1,
+                            font_size: sp.font_size, is_bold: sp.is_bold, rotated: sp.rotated, text: sp.text.clone(),
+                        })
+                    }
+                }
                 raw.spans = move kept
             }
         }

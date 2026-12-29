@@ -98,7 +98,7 @@ pub fn group_spans_to_lines_with_gap(spans: [TextSpan], gap_factor: f64, snap_in
         let max_gap = if prev_is_bullet { ref_fs * 5.0 } else if is_punct_frag { ref_fs * 4.5 } else if is_small_frag { ref_fs * 1.1 } else { ref_fs * gap_factor }
         let same_chunk = gap <= max_gap && gap >= (0.0 - ref_fs * 1.8)
         if same_row && same_chunk {
-            let need_space = prev_is_bullet || (gap > ref_fs * 0.14 && !is_small_frag && !buf.is_empty() && buf.byte(buf.len() - 1) != ' ' && !s.text.starts_with(" "))
+            let need_space = prev_is_bullet || (gap > (if is_small_frag { ref_fs * 0.18 } else { ref_fs * 0.14 }) && !buf.is_empty() && buf.byte(buf.len() - 1) != ' ' && !s.text.starts_with(" "))
             let punct_no_space = s.text.starts_with(".") || s.text.starts_with(",") || s.text.starts_with(")") || s.text.starts_with("]") || s.text.starts_with(";") || s.text.starts_with(":")
             if need_space && !punct_no_space {
                 buf.push_byte(' ')
