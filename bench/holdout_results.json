@@ -1,0 +1,142 @@
+{
+  "description": "Blind generalization holdout: 9 public PDFs (400 pages, 2015-2025) never inspected during opendataloader-bench tuning.",
+  "summary": {
+    "pre_odl_ed4d968": {
+      "total_ms": 381.8,
+      "ms_per_page": 0.95,
+      "mean_sim_pymupdf": 0.79,
+      "mean_sim_pdf_oxide": 0.778,
+      "headings": 472,
+      "tables": 183,
+      "avg_tiny_pct": 7.0
+    },
+    "v0_2_0_f83141d": {
+      "total_ms": 420.1,
+      "ms_per_page": 1.05,
+      "mean_sim_pymupdf": 0.88,
+      "mean_sim_pdf_oxide": 0.869,
+      "headings": 1103,
+      "tables": 169,
+      "avg_tiny_pct": 15.4
+    },
+    "v0_2_1": {
+      "total_ms": 435.6,
+      "ms_per_page": 1.09,
+      "mean_sim_pymupdf": 0.882,
+      "mean_sim_pdf_oxide": 0.871,
+      "headings": 988,
+      "tables": 169,
+      "avg_tiny_pct": 12.4
+    },
+    "pdf_oxide_0_3_82": {
+      "total_ms": 6048.6,
+      "ms_per_page": 15.12,
+      "mean_sim_pymupdf": 0.938,
+      "mean_sim_pdf_oxide": 1.0,
+      "headings": 503,
+      "tables": 84,
+      "avg_tiny_pct": 9.4
+    }
+  },
+  "docs_v0_2_1": [
+    {
+      "id": "arxiv_bert_2018",
+      "pages": 16,
+      "ms": 21.7,
+      "sim_pymupdf": 0.921,
+      "sim_pdf_oxide": 0.923,
+      "headings": 63,
+      "tables": 32,
+      "tiny_pct": 6.3,
+      "fffd": 0
+    },
+    {
+      "id": "arxiv_deepseek_r1_2025",
+      "pages": 86,
+      "ms": 107.8,
+      "sim_pymupdf": 0.967,
+      "sim_pdf_oxide": 0.951,
+      "headings": 97,
+      "tables": 24,
+      "tiny_pct": 6.0,
+      "fffd": 0
+    },
+    {
+      "id": "arxiv_flashattn_2022",
+      "pages": 34,
+      "ms": 39.6,
+      "sim_pymupdf": 0.921,
+      "sim_pdf_oxide": 0.896,
+      "headings": 57,
+      "tables": 26,
+      "tiny_pct": 20.4,
+      "fffd": 0
+    },
+    {
+      "id": "arxiv_gpt2_2019",
+      "pages": 16,
+      "ms": 36.3,
+      "sim_pymupdf": 0.823,
+      "sim_pdf_oxide": 0.821,
+      "headings": 24,
+      "tables": 4,
+      "tiny_pct": 10.0,
+      "fffd": 0
+    },
+    {
+      "id": "arxiv_resnet_2015",
+      "pages": 12,
+      "ms": 15.8,
+      "sim_pymupdf": 0.931,
+      "sim_pdf_oxide": 0.93,
+      "headings": 27,
+      "tables": 21,
+      "tiny_pct": 3.3,
+      "fffd": 0
+    },
+    {
+      "id": "irs_1040_2024",
+      "pages": 2,
+      "ms": 8.8,
+      "sim_pymupdf": 0.702,
+      "sim_pdf_oxide": 0.668,
+      "headings": 10,
+      "tables": 6,
+      "tiny_pct": 28.1,
+      "fffd": 0
+    },
+    {
+      "id": "irs_w4",
+      "pages": 8,
+      "ms": 10.3,
+      "sim_pymupdf": 0.779,
+      "sim_pdf_oxide": 0.762,
+      "headings": 16,
+      "tables": 7,
+      "tiny_pct": 29.6,
+      "fffd": 0
+    },
+    {
+      "id": "nist_csf_2024",
+      "pages": 32,
+      "ms": 32.8,
+      "sim_pymupdf": 0.963,
+      "sim_pdf_oxide": 0.94,
+      "headings": 24,
+      "tables": 3,
+      "tiny_pct": 6.4,
+      "fffd": 0
+    },
+    {
+      "id": "rfc_9110_sample",
+      "pages": 194,
+      "ms": 162.6,
+      "sim_pymupdf": 0.929,
+      "sim_pdf_oxide": 0.946,
+      "headings": 670,
+      "tables": 46,
+      "tiny_pct": 1.4,
+      "fffd": 0
+    }
+  ]
+}

@@ -84,14 +84,21 @@ pub fn group_spans_to_lines_with_gap(spans: [TextSpan], gap_factor: f64, snap_in
         let s = spans[flat[fi]]
         let ref_fs = if lfs > s.font_size { lfs } else { s.font_size }
         let is_punct_frag = snap_inline && (s.text == "." || s.text == "," || s.text == ";" || s.text == ":" || s.text == ")" || s.text == "]" || s.text == "?" || s.text == "!")
-        let is_small_frag = snap_inline && (s.font_size < ref_fs * 0.88 || s.text.len() <= 2)
-        let y_tol = if is_small_frag || is_punct_frag { ref_fs * 0.78 } else { ref_fs * 0.55 }
+        let blen = buf.len()
+        while blen > 0 && buf.byte(blen - 1) == ' ' { blen -= 1 }
+        let prev_is_bullet = snap_inline && (
+            (blen == 1 && (buf.byte(0) == '-' || buf.byte(0) == '*' || buf.byte(0) == 'o'))
+            || (blen == 3 && buf.byte(0) == 0xE2 && (buf.byte(1) == 0x80 || buf.byte(1) == 0x96 || buf.byte(1) == 0x97 || buf.byte(1) == 0xAE))
+            || (blen == 3 && buf.byte(0) == 0xEF && (buf.byte(1) == 0x82 || buf.byte(1) == 0x83))
+        )
+        let is_small_frag = snap_inline && (s.font_size < ref_fs * 0.88 || s.text.len() <= 2 || blen <= 2)
+        let y_tol = if is_small_frag || is_punct_frag || prev_is_bullet { ref_fs * 0.78 } else { ref_fs * 0.55 }
         let same_row = f64_abs(s.y0 - ly0) <= y_tol
         let gap = s.x0 - lx1
-        let max_gap = if is_punct_frag { ref_fs * 4.5 } else if is_small_frag { ref_fs * 1.1 } else { ref_fs * gap_factor }
+        let max_gap = if prev_is_bullet { ref_fs * 5.0 } else if is_punct_frag { ref_fs * 4.5 } else if is_small_frag { ref_fs * 1.1 } else { ref_fs * gap_factor }
         let same_chunk = gap <= max_gap && gap >= (0.0 - ref_fs * 1.8)
         if same_row && same_chunk {
-            let need_space = gap > ref_fs * 0.14 && !is_small_frag && !buf.is_empty() && buf.byte(buf.len() - 1) != ' ' && !s.text.starts_with(" ")
+            let need_space = prev_is_bullet || (gap > ref_fs * 0.14 && !is_small_frag && !buf.is_empty() && buf.byte(buf.len() - 1) != ' ' && !s.text.starts_with(" "))
             let punct_no_space = s.text.starts_with(".") || s.text.starts_with(",") || s.text.starts_with(")") || s.text.starts_with("]") || s.text.starts_with(";") || s.text.starts_with(":")
             if need_space && !punct_no_space {
                 buf.push_byte(' ')
@@ -1223,7 +1230,11 @@ fn looks_like_sentence_not_heading(s: str) -> bool {
     if b.is_empty() || b.len() > 88 {
         return true
     }
-    if s.ends_with(".") || s.ends_with(",") || s.ends_with(";") || s.ends_with("...") || s.ends_with("-") {
+    if s.ends_with(".") || s.ends_with(",") || s.ends_with(";") || s.ends_with("...") || s.ends_with("-") || s.ends_with("(") {
+        return true
+    }
+    // Reject bibliography citation keys like `[RFC1951]` or `[TLS13]`.
+    if b[0] == '[' && b[b.len() - 1] == ']' {
         return true
     }
     // Reject pure numeric/punctuation tokens and lowercase-initial wrap fragments.
@@ -1347,8 +1358,21 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
             let reject_sent = looks_like_sentence_not_heading(l.text) && !(ratio >= 1.25 && l.text.len() <= 68 && !l.text.ends_with(",") && !l.text.ends_with(";") && !l.text.ends_with("-"))
             let is_sub = bold_is_distinct && l.is_bold && is_numbered_subheading(l.text) && ratio >= 0.95 && !is_caption
             let is_bold_heading = bold_is_distinct && l.is_bold && ratio >= 0.96 && l.text.len() >= 3 && l.text.len() <= 80 && !is_caption
-            let lb: [u8] = l.text
-            let is_dropcap_line = ratio >= 3.0 && lb.len() >= 20 && lb[0] >= 'A' && lb[0] <= 'Z' && lb[1] >= 'a' && lb[1] <= 'z' && (lb[1] == 't' || lb[1] == 'h' || lb[1] == 'o' || lb[1] == 'n' || lb[1] == 'i' || lb[1] == 'a' || lb[1] == 'e')
+            // Pure language-agnostic drop-cap guard: a giant single-letter drop cap
+            // merged onto lowercase body prose has ratio >= 3.0, length >= 20, exactly
+            // 1 uppercase ASCII letter, and substantial lowercase text.
+            let is_dropcap_line = false
+            if ratio >= 3.0 && l.text.len() >= 20 {
+                let lb: [u8] = l.text
+                let up: u64 = 0
+                let lo: u64 = 0
+                for k in 0..lb.len() {
+                    let ch = lb[k]
+                    if ch >= 'A' && ch <= 'Z' { up += 1 }
+                    else if ch >= 'a' && ch <= 'z' { lo += 1 }
+                }
+                if up == 1 && lo >= 10 { is_dropcap_line = true }
+            }
             let is_heading = !is_dropcap_line && bullet_opt.is_none() && !reject_sent && !(is_caption && ratio < 1.35) && (ratio >= 1.16 || is_bold_heading || is_sub)
             if bullet_opt is .Some(item_text) {
                 if has_para {

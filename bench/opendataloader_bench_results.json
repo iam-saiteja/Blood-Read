@@ -57,24 +57,6 @@
       "missing": 0
     },
     {
-      "engine": "bloodread-opt3",
-      "version": "0.2.0",
-      "source": "local_wsl2_cold_cli",
-      "overall": 0.8618,
-      "nid": 0.9098,
-      "teds": 0.7382,
-      "mhs": 0.7699,
-      "total_seconds": 0.572,
-      "sec_per_page": 0.0029,
-      "missing": 0,
-      "binary_bytes_opt3": 640016,
-      "binary_bytes_optz": 402752,
-      "wasm_bytes": 283937,
-      "wasm_gzip_bytes": 109899,
-      "peak_rss_mb_200pdfs": 8.93,
-      "peak_rss_mb_optz_200pdfs": 8.59
-    },
-    {
       "engine": "marker",
       "version": "1.10.1",
       "source": "official_opendataloader_bench_apple_m4",
@@ -85,6 +67,24 @@
       "total_seconds": 10786.442,
       "sec_per_page": 53.9322,
       "missing": 0
+    },
+    {
+      "engine": "bloodread-opt3",
+      "version": "0.2.1",
+      "source": "local_wsl2_cold_cli",
+      "overall": 0.8605,
+      "nid": 0.9083,
+      "teds": 0.7395,
+      "mhs": 0.7718,
+      "total_seconds": 0.666,
+      "sec_per_page": 0.0033,
+      "missing": 0,
+      "binary_bytes_opt3": 641104,
+      "binary_bytes_optz": 403760,
+      "wasm_bytes": 284663,
+      "wasm_gzip_bytes": 110094,
+      "peak_rss_mb_200pdfs": 8.93,
+      "peak_rss_mb_optz_200pdfs": 8.59
     },
     {
       "engine": "opendataloader-hybrid-helium",
@@ -213,7 +213,11 @@
       "missing": 0
     }
   ],
-  "milestone_tag": "v0.2.0",
-  "rank": "5/16 overall, 4/16 NID, 1/16 speed, 1/16 sub-100MB",
-  "previous_tag": "v0.1.0 (0.8165 overall, 11/16)"
+  "milestone_tag": "v0.2.1",
+  "rank": "tied #5/16 overall (0.8605 vs marker 0.8608), #4/16 NID, #1/16 speed",
+  "previous_tag": "v0.1.0 (0.8165 overall, 11/16)",
+  "previous_tags": [
+    "v0.1.0 (0.8165 overall, 11/16)",
+    "v0.2.0 (0.8618 overall, 5/16)"
+  ]
 }

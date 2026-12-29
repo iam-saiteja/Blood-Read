@@ -433,7 +433,7 @@ pub fn interpret_content_stream(
                             }
                         } else if pdf_read_num(stream, it.start) is .Some((kern, _)) {
                             let dx = (0.0 - kern / 1000.0) * gs.font_size * (gs.h_scale / 100.0)
-                            if kern <= -900.0 && !txt_buf.is_empty() {
+                            if (kern <= -1350.0 || (kern <= -900.0 && txt_buf.len() >= 3)) && !txt_buf.is_empty() {
                                 // Large negative kern = tabular/column jump inside a single TJ array.
                                 // Flush the current cell as its own TextSpan so table/gutter solvers see the gap!
                                 let seg_s = bytes_take_str(mut txt_buf)
