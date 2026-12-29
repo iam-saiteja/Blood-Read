@@ -183,7 +183,8 @@ fn infer_col_splits(band: [LayoutLine], tx0: f64, tx1: f64) -> Vec<f64> {
     let usable_rows: u64 = 0
     for i in 0..band.len() {
         let l = band[i]
-        if l.x1 - l.x0 >= span_w * 0.72 {
+        // Skip wide spanning headers/captions (> 58% of table width) so they don't bridge numeric columns.
+        if l.x1 - l.x0 >= span_w * 0.58 {
             continue
         }
         usable_rows += 1
@@ -232,10 +233,10 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
     for i in 0..rules.len() {
         let r = rules[i]
         if r.horiz {
-            if r.x1 - r.x0 >= 60.0 {
+            if r.x1 - r.x0 >= 45.0 {
                 h_rules.push(r)
             }
-        } else if r.y1 - r.y0 >= 14.0 {
+        } else if r.y1 - r.y0 >= 12.0 {
             v_rules.push(r)
         }
     }
@@ -269,13 +270,13 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
             }
             let hr = h_rules[j]
             let y_gap = by0 - hr.y0
-            if y_gap > 220.0 {
+            if y_gap > 340.0 {
                 break
             }
             let ov_l = if bx0 > hr.x0 { bx0 } else { hr.x0 }
             let ov_r = if bx1 < hr.x1 { bx1 } else { hr.x1 }
             let min_w = if (bx1 - bx0) < (hr.x1 - hr.x0) { bx1 - bx0 } else { hr.x1 - hr.x0 }
-            let x_match = (ov_r - ov_l) >= min_w * 0.65 && (hr.x1 - hr.x0) <= (bx1 - bx0) * 1.35 && (bx1 - bx0) <= (hr.x1 - hr.x0) * 1.35
+            let x_match = (ov_r - ov_l) >= min_w * 0.60 && (hr.x1 - hr.x0) <= (bx1 - bx0) * 1.40 && (bx1 - bx0) <= (hr.x1 - hr.x0) * 1.40
             if x_match && y_gap >= 0.0 {
                 used_hr[j] = true
                 if hr.x0 < bx0 { bx0 = hr.x0 }
@@ -284,7 +285,7 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan]) 
                 hy_list.push(hr.y0)
             }
         }
-        if hy_list.len() >= 2 && by1 - by0 >= 22.0 {
+        if hy_list.len() >= 2 && by1 - by0 >= 20.0 {
             let ys = cluster_coords(mut hy_list, 4.0)
             // Collect vertical rules strictly inside this band.
             let vx_list: Vec<f64> = []
@@ -681,7 +682,15 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
             } else {
                 let gap_y = para_y - l.y0
                 let same_col = f64_abs(l.x0 - para_x0) <= 36.0
-                if has_para && same_col && gap_y > 0.0 && gap_y <= para_fs * 1.65 && f64_abs(l.font_size - para_fs) <= 1.2 {
+                // Never emit a standalone trailing punctuation/delimiter or lone inline marker
+                // as an orphan paragraph — attach directly to the previous paragraph buffer.
+                let is_orphan_punct = l.text == "." || l.text == "," || l.text == ";" || l.text == ":" || l.text == ")" || l.text == "]" || l.text == "?" || l.text == "!"
+                let is_lone_tiny = l.text.len() <= 2 && l.font_size < body_fs * 0.92
+                if has_para && is_orphan_punct {
+                    para_buf.push_str(l.text)
+                } else if has_para && is_lone_tiny && f64_abs(gap_y) <= body_fs * 1.8 {
+                    para_buf.push_str(l.text)
+                } else if has_para && same_col && gap_y > 0.0 && gap_y <= para_fs * 1.65 && f64_abs(l.font_size - para_fs) <= 1.2 {
                     if para_buf.len() >= 2 && para_buf.byte(para_buf.len() - 1) == '-' && para_buf.byte(para_buf.len() - 2) != ' ' {
                         let keep_len = para_buf.len() - 1
                         let prev_s = bytes_take_str(mut para_buf)
@@ -713,6 +722,29 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
             }
         }
 
+        // Detect unmapped ASCII-shifted glyph streams (e.g. fonts lacking /ToUnicode
+        // where uppercase/digits/quotes jam together with zero lowercase vowels).
+        let shifted_hits: u64 = 0
+        for bi in 0..blocks.len() {
+            if blocks[bi].kind == .Paragraph {
+                let t = blocks[bi].text
+                let tb: [u8] = t
+                if tb.len() >= 12 {
+                    let upper_cnt: u64 = 0
+                    let lower_cnt: u64 = 0
+                    let space_cnt: u64 = 0
+                    for k in 0..tb.len() {
+                        let ch = tb[k]
+                        if ch >= 'A' && ch <= 'Z' { upper_cnt += 1 }
+                        else if ch >= 'a' && ch <= 'z' { lower_cnt += 1 }
+                        else if ch == ' ' { space_cnt += 1 }
+                    }
+                    if space_cnt == 0 && upper_cnt >= 10 && lower_cnt == 0 && tb.len() >= 12 {
+                        shifted_hits += 1
+                    }
+                }
+            }
+        }
         let flags: Vec<str> = []
         let conf: u8 = 100
         if raw.char_count < 20 && raw.image_count > 0 {
@@ -721,7 +753,7 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
         } else if raw.char_count == 0 {
             flags.push("empty")
             conf = 10
-        } else if raw.garbled_count * 10 > raw.char_count {
+        } else if raw.garbled_count * 10 > raw.char_count || shifted_hits >= 2 {
             flags.push("garbled_cmap")
             conf = 40
         }
