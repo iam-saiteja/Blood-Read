@@ -1,0 +1,345 @@
+namespace bloodread
+
+// High-level PDF parser orchestrator: Catalog -> Pages -> Fonts/Resources -> Streams -> Layout.
+
+fn load_font(data: [u8], mut doc: PdfDoc, font_obj_num: u64, font_name: str, mut scratch: std.compress.deflate.InflateScratch) -> FontInfo {
+    let info = default_font()
+    info.name = font_name.clone()
+    let .Some(ro) = pdf_resolve(data, mut doc, font_obj_num, mut scratch) else {
+        return info
+    }
+    let fbytes = pdf_obj_bytes(data, doc, ro)
+    if ro.start >= ro.end || fbytes[ro.start] != '<' {
+        return info
+    }
+    // Check BaseFont for bold heuristic.
+    if pdf_dict_get(fbytes, ro.start, "BaseFont") is .Some(bfsp) {
+        let bf = fbytes[bfsp.start..bfsp.end]
+        if find_bytes(bf, "Bold", 0, bf.len()).is_some() || find_bytes(bf, "Black", 0, bf.len()).is_some() || find_bytes(bf, "Heavy", 0, bf.len()).is_some() || find_bytes(bf, "Semibold", 0, bf.len()).is_some() {
+            info.is_bold = true
+        }
+    }
+    // Parse /Encoding << /Differences [...] >> if present.
+    let enc_ref: Option<u64> = .None
+    let enc_inline: Option<u64> = .None
+    if pdf_dict_get(fbytes, ro.start, "Encoding") is .Some(esp) {
+        if pdf_as_ref(fbytes, esp) is .Some(er) {
+            enc_ref = .Some(er)
+        } else if esp.start < esp.end && fbytes[esp.start] == '<' {
+            enc_inline = .Some(esp.start)
+        }
+    }
+    if enc_inline is .Some(ed) {
+        if pdf_dict_get(fbytes, ed, "Differences") is .Some(dsp) {
+            let items = pdf_array_items(fbytes, dsp)
+            let code: u64 = 0
+            for k in 0..items.len() {
+                let it = items[k]
+                if fbytes[it.start] == '/' {
+                    if glyph_name_to_str(fbytes[(it.start + 1)..it.end]) is .Some(gs) {
+                        if code < 256 {
+                            info.cmap.diffs.insert(code.to_u8(), move gs)
+                        }
+                    }
+                    code += 1
+                } else if pdf_read_u64(fbytes, it.start) is .Some((v, _)) {
+                    code = v
+                }
+            }
+        }
+    }
+    // Load /Widths [w0 w1 ...] and /FirstChar if present.
+    let first_char: u32 = 0
+    if pdf_dict_get(fbytes, ro.start, "FirstChar") is .Some(fcsp) {
+        if pdf_read_u64(fbytes, fcsp.start) is .Some((v, _)) { first_char = v.to_u32() }
+    }
+    if pdf_dict_get(fbytes, ro.start, "Widths") is .Some(wsp) {
+        if pdf_as_ref(fbytes, wsp).is_none() {
+            let items = pdf_array_items(fbytes, wsp)
+            for k in 0..items.len() {
+                if pdf_read_num(fbytes, items[k].start) is .Some((wv, _)) {
+                    info.widths.insert(first_char + k.to_u32(), wv)
+                }
+            }
+        }
+    }
+    // Load /ToUnicode CMap stream if present (direct ref).
+    let tu_ref: Option<u64> = .None
+    if pdf_dict_get(fbytes, ro.start, "ToUnicode") is .Some(tusp) {
+        tu_ref = pdf_as_ref(fbytes, tusp)
+    }
+    // Load indirect encoding Differences if needed.
+    if enc_ref is .Some(er) {
+        if pdf_resolve(data, mut doc, er, mut scratch) is .Some(ero) {
+            let ebytes = pdf_obj_bytes(data, doc, ero)
+            if ero.start < ero.end && ebytes[ero.start] == '<' {
+                if pdf_dict_get(ebytes, ero.start, "Differences") is .Some(dsp) {
+                    let items = pdf_array_items(ebytes, dsp)
+                    let code: u64 = 0
+                    for k in 0..items.len() {
+                        let it = items[k]
+                        if ebytes[it.start] == '/' {
+                            if glyph_name_to_str(ebytes[(it.start + 1)..it.end]) is .Some(gs) {
+                                if code < 256 {
+                                    info.cmap.diffs.insert(code.to_u8(), move gs)
+                                }
+                            }
+                            code += 1
+                        } else if pdf_read_u64(ebytes, it.start) is .Some((v, _)) {
+                            code = v
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if tu_ref is .Some(tr) {
+        if pdf_resolve(data, mut doc, tr, mut scratch) is .Some(tro) {
+            if !tro.in_stm {
+                let cm_bytes: Vec<u8> = []
+                pdf_decode_stream(data, tro.start, mut scratch, mut cm_bytes) catch {
+                    _ => cm_bytes.clear(),
+                }
+                if !cm_bytes.is_empty() {
+                    info.cmap = parse_tounicode_cmap(cm_bytes)
+                }
+            }
+        }
+    }
+    info
+}
+
+fn load_page_fonts(
+    data: [u8],
+    mut doc: PdfDoc,
+    res_obj_num: Option<u64>,
+    res_inline: Option<(u64, bool, u64)>,
+    mut scratch: std.compress.deflate.InflateScratch,
+) -> (Vec<FontInfo>, Map<str, u64>) {
+    let fonts: Vec<FontInfo> = []
+    let fmap: Map<str, u64> = Map.new()
+    let font_refs: Vec<(str, u64)> = []
+
+    // Locate /Font dictionary (either inline or via indirect ref).
+    let font_dict_ref: Option<u64> = .None
+    if res_obj_num is .Some(rn) {
+        if pdf_resolve(data, mut doc, rn, mut scratch) is .Some(ro) {
+            let rb = pdf_obj_bytes(data, doc, ro)
+            if ro.start < ro.end && rb[ro.start] == '<' {
+                if pdf_dict_get(rb, ro.start, "Font") is .Some(fsp) {
+                    if pdf_as_ref(rb, fsp) is .Some(fr) {
+                        font_dict_ref = .Some(fr)
+                    } else if fsp.start < fsp.end && rb[fsp.start] == '<' {
+                        collect_font_dict_refs(rb, fsp.start, mut font_refs)
+                    }
+                }
+            }
+        }
+    } else if res_inline is .Some((rs, in_stm, stm_id)) {
+        let rb: [u8] = if in_stm {
+            if doc.objstm_cache.get_view(stm_id) is .Some(v) { v.view_of() } else { data }
+        } else {
+            data
+        }
+        if rs < rb.len() && rb[rs] == '<' {
+            if pdf_dict_get(rb, rs, "Font") is .Some(fsp) {
+                if pdf_as_ref(rb, fsp) is .Some(fr) {
+                    font_dict_ref = .Some(fr)
+                } else if fsp.start < fsp.end && rb[fsp.start] == '<' {
+                    collect_font_dict_refs(rb, fsp.start, mut font_refs)
+                }
+            }
+        }
+    }
+    if font_dict_ref is .Some(fr) {
+        if pdf_resolve(data, mut doc, fr, mut scratch) is .Some(fro) {
+            let fb = pdf_obj_bytes(data, doc, fro)
+            if fro.start < fro.end && fb[fro.start] == '<' {
+                collect_font_dict_refs(fb, fro.start, mut font_refs)
+            }
+        }
+    }
+    for i in 0..font_refs.len() {
+        let name = font_refs[i].0.clone()
+        let obj_num = font_refs[i].1
+        let fi = load_font(data, mut doc, obj_num, name, mut scratch)
+        let idx = fonts.len()
+        fonts.push(move fi)
+        fmap.insert(move name, idx)
+    }
+    (move fonts, move fmap)
+}
+
+fn collect_font_dict_refs(data: [u8], dict_start: u64, mut out: Vec<(str, u64)>) {
+    let i = pdf_skip_ws(data, dict_start)
+    if i + 1 >= data.len() || data[i] != '<' || data[i + 1] != '<' {
+        return
+    }
+    i += 2
+    while i < data.len() {
+        i = pdf_skip_ws(data, i)
+        if i + 1 < data.len() && data[i] == '>' && data[i + 1] == '>' {
+            break
+        }
+        let .Some((kspan, after_k)) = pdf_read_name(data, i) else { break }
+        let vs = pdf_skip_ws(data, after_k)
+        let ve = pdf_skip_obj(data, vs)
+        if pdf_as_ref(data, PdfSpan { start: vs, end: ve }) is .Some(ref_num) {
+            let nb = std.bytes.Bytes.new()
+            nb.push_bytes(data[kspan.start..kspan.end])
+            out.push((nb.into_str_lossy(), ref_num))
+        }
+        i = ve
+    }
+}
+
+fn read_mediabox(data: [u8], sp: PdfSpan) -> Option<(f64, f64)> {
+    let items = pdf_array_items(data, sp)
+    if items.len() < 4 { return .None }
+    let .Some((x0, _)) = pdf_read_num(data, items[0].start) else { return .None }
+    let .Some((y0, _)) = pdf_read_num(data, items[1].start) else { return .None }
+    let .Some((x1, _)) = pdf_read_num(data, items[2].start) else { return .None }
+    let .Some((y1, _)) = pdf_read_num(data, items[3].start) else { return .None }
+    .Some((abs_f64(x1 - x0), abs_f64(y1 - y0)))
+}
+
+@derive(Copy)
+struct PageSpec {
+    obj_num: u64,
+    width: f64,
+    height: f64,
+    inh_res_ref: Option<u64>,
+}
+
+fn walk_pages(
+    data: [u8],
+    mut doc: PdfDoc,
+    node_num: u64,
+    inh_w: f64,
+    inh_h: f64,
+    inh_res: Option<u64>,
+    depth: u64,
+    mut visited: Set<u64>,
+    mut scratch: std.compress.deflate.InflateScratch,
+    mut out: Vec<PageSpec>,
+) {
+    if depth > 32 || visited.contains(node_num) {
+        return
+    }
+    visited.insert(node_num)
+    let .Some(ro) = pdf_resolve(data, mut doc, node_num, mut scratch) else { return }
+    let b = pdf_obj_bytes(data, doc, ro)
+    if ro.start >= ro.end || b[ro.start] != '<' {
+        return
+    }
+    let w = inh_w
+    let h = inh_h
+    if pdf_dict_get(b, ro.start, "MediaBox") is .Some(mb) {
+        if read_mediabox(b, mb) is .Some((mw, mh)) {
+            w = mw
+            h = mh
+        }
+    }
+    let res = inh_res
+    if pdf_dict_get(b, ro.start, "Resources") is .Some(rsp) {
+        if pdf_as_ref(b, rsp) is .Some(rr) {
+            res = .Some(rr)
+        }
+    }
+    let is_pages: bool = false
+    if pdf_dict_get(b, ro.start, "Type") is .Some(tsp) {
+        if bytes_eq(b[tsp.start..tsp.end], "/Pages") {
+            is_pages = true
+        }
+    }
+    if pdf_dict_get(b, ro.start, "Kids") is .Some(ksp) {
+        is_pages = true
+        let kid_refs: Vec<u64> = []
+        let items = pdf_array_items(b, ksp)
+        for i in 0..items.len() {
+            if pdf_as_ref(b, items[i]) is .Some(kr) {
+                kid_refs.push(kr)
+            }
+        }
+        for i in 0..kid_refs.len() {
+            walk_pages(data, mut doc, kid_refs[i], w, h, res, depth + 1, mut visited, mut scratch, mut out)
+        }
+        return
+    }
+    if !is_pages {
+        out.push(PageSpec { obj_num: node_num, width: w, height: h, inh_res_ref: res })
+    }
+}
+
+pub fn parse_pdf(data: [u8], source: str) -> Document fails { ReadError } {
+    let scratch = std.compress.deflate.InflateScratch.new()
+    let doc = pdf_open(data, mut scratch)?
+    let root_id = doc.root_obj
+    let .Some(cat) = pdf_resolve(data, mut doc, root_id, mut scratch) else {
+        fail .Malformed
+    }
+    let cb = pdf_obj_bytes(data, doc, cat)
+    let .Some(psp) = pdf_dict_get(cb, cat.start, "Pages") else {
+        fail .Malformed
+    }
+    let .Some(pages_root) = pdf_as_ref(cb, psp) else {
+        fail .Malformed
+    }
+    let specs: Vec<PageSpec> = []
+    let visited: Set<u64> = Set.new()
+    walk_pages(data, mut doc, pages_root, 612.0, 792.0, .None, 0, mut visited, mut scratch, mut specs)
+
+    let raw_pages: Vec<PdfPageRaw> = Vec.with_capacity<PdfPageRaw>(specs.len())
+    let stream_buf: Vec<u8> = []
+    for i in 0..specs.len() {
+        let spec = specs[i]
+        let raw = PdfPageRaw {
+            width: spec.width,
+            height: spec.height,
+            spans: [],
+            rules: [],
+            image_count: 0,
+            char_count: 0,
+            garbled_count: 0,
+        }
+        let content_refs: Vec<u64> = []
+        let res_ref: Option<u64> = spec.inh_res_ref
+        let res_inline: Option<(u64, bool, u64)> = .None
+
+        if pdf_resolve(data, mut doc, spec.obj_num, mut scratch) is .Some(pro) {
+            let pb = pdf_obj_bytes(data, doc, pro)
+            if pdf_dict_get(pb, pro.start, "Resources") is .Some(rsp) {
+                if pdf_as_ref(pb, rsp) is .Some(rr) {
+                    res_ref = .Some(rr)
+                } else if rsp.start < rsp.end && pb[rsp.start] == '<' {
+                    res_inline = .Some((rsp.start, pro.in_stm, pro.stm_id))
+                }
+            }
+            if pdf_dict_get(pb, pro.start, "Contents") is .Some(csp) {
+                if pdf_as_ref(pb, csp) is .Some(cr) {
+                    content_refs.push(cr)
+                } else if csp.start < csp.end && pb[csp.start] == '[' {
+                    let items = pdf_array_items(pb, csp)
+                    for k in 0..items.len() {
+                        if pdf_as_ref(pb, items[k]) is .Some(cr) {
+                            content_refs.push(cr)
+                        }
+                    }
+                }
+            }
+        }
+        let (fonts, fmap) = load_page_fonts(data, mut doc, res_ref, res_inline, mut scratch)
+        for k in 0..content_refs.len() {
+            if pdf_resolve(data, mut doc, content_refs[k], mut scratch) is .Some(cro) {
+                if !cro.in_stm {
+                    pdf_decode_stream(data, cro.start, mut scratch, mut stream_buf) catch {
+                        _ => continue,
+                    }
+                    interpret_content_stream(stream_buf, fonts, mut fmap, mut raw, affine_id())
+                }
+            }
+        }
+        raw_pages.push(move raw)
+    }
+    build_pdf_document(raw_pages, source)
+}

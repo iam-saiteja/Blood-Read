@@ -418,10 +418,11 @@ fn parse_xlsx_sheet(xml: [u8], shared: [str], page_num: u64) -> Page {
                 }
                 buf.clear()
                 if row.len() < col_idx {
-                    row.reserve(col_idx - row.len())
-                }
-                while row.len() < col_idx {
-                    row.push("")
+                    let need: u64 = col_idx - row.len()
+                    row.reserve(need)
+                    for _ in 0..need {
+                        row.push("")
+                    }
                 }
                 row.push(move text)
                 in_cell = false

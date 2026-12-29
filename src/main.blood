@@ -39,8 +39,7 @@ pub fn parse_bytes(data: [u8], source: str) -> Document fails { ReadError } {
         return parse_xlsx(data, source)?
     }
     if has_ext_ci(source, ".pdf") || is_pdf_magic(data) {
-        // Milestone 2: Tier-0 PDF geometry engine lands next.
-        fail .UnsupportedFormat
+        return parse_pdf(data, source)?
     }
     if is_zip_magic(data) {
         let entries = zip_index(data)?
@@ -109,7 +108,7 @@ pub fn main() -> u8 needs { std.sys.Host } {
     let doc = parse_bytes(data, input_path) catch {
         e => {
             let msg = match e {
-                .UnsupportedFormat => "unsupported format (Milestone 1: csv, tsv, html, docx, pptx, xlsx; PDF engine is Milestone 2)",
+                .UnsupportedFormat => "unsupported format (csv, tsv, html, docx, pptx, xlsx, pdf)",
                 .InvalidArchive => "invalid or corrupted archive",
                 .InvalidUtf8 => "invalid UTF-8",
                 .Malformed => "malformed document",

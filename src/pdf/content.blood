@@ -1,0 +1,475 @@
+namespace bloodread
+
+// PDF content stream interpreter.
+// Time: O(stream_bytes). Tracks CTM, text matrix, font state, vector rules, and image ops.
+
+@derive(Copy)
+pub struct Affine {
+    pub a: f64,
+    pub b: f64,
+    pub c: f64,
+    pub d: f64,
+    pub e: f64,
+    pub f: f64,
+}
+
+pub fn affine_id() -> Affine {
+    Affine { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 }
+}
+
+// Multiply m * n (PDF row-vector convention: [x y 1] * M * CTM).
+pub fn affine_mul(m: Affine, n: Affine) -> Affine {
+    Affine {
+        a: m.a * n.a + m.b * n.c,
+        b: m.a * n.b + m.b * n.d,
+        c: m.c * n.a + m.d * n.c,
+        d: m.c * n.b + m.d * n.d,
+        e: m.e * n.a + m.f * n.c + n.e,
+        f: m.e * n.b + m.f * n.d + n.f,
+    }
+}
+
+pub fn affine_apply(m: Affine, x: f64, y: f64) -> (f64, f64) {
+    (x * m.a + y * m.c + m.e, x * m.b + y * m.d + m.f)
+}
+
+pub struct TextSpan {
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
+    pub font_size: f64,
+    pub is_bold: bool,
+    pub text: str,
+}
+
+@derive(Copy)
+pub struct RuleSeg {
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
+    pub horiz: bool,
+}
+
+pub struct PdfPageRaw {
+    pub width: f64,
+    pub height: f64,
+    pub spans: Vec<TextSpan>,
+    pub rules: Vec<RuleSeg>,
+    pub image_count: u64,
+    pub char_count: u64,
+    pub garbled_count: u64,
+}
+
+struct GState {
+    ctm: Affine,
+    font_size: f64,
+    font_idx: u64,
+    char_space: f64,
+    word_space: f64,
+    h_scale: f64,
+    leading: f64,
+    rise: f64,
+}
+
+@derive(Copy)
+struct PathPt {
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    is_rect: bool,
+}
+
+pub struct FontInfo {
+    pub name: str,
+    pub is_bold: bool,
+    pub cmap: PdfCMap,
+    pub widths: Map<u32, f64>,
+    pub default_width: f64,
+}
+
+fn default_font() -> FontInfo {
+    FontInfo {
+        name: "",
+        is_bold: false,
+        cmap: cmap_new(),
+        widths: Map.new(),
+        default_width: 500.0,
+    }
+}
+
+fn abs_f64(x: f64) -> f64 {
+    if x < 0.0 { 0.0 - x } else { x }
+}
+
+fn approx_text_width(font: FontInfo, raw: [u8], font_size: f64, h_scale: f64, char_space: f64, word_space: f64) -> f64 {
+    let total: f64 = 0.0
+    if font.cmap.has_tounicode && font.cmap.code_len == 2 && raw.len() >= 2 {
+        let i: u64 = 0
+        while i + 1 < raw.len() {
+            let code: u32 = (raw[i].to_u32() << 8) | raw[i + 1].to_u32()
+            let w: f64 = font.widths.lookup(code) ?? font.default_width
+            total = total + (w / 1000.0) * font_size + char_space
+            if code == 32 { total = total + word_space }
+            i += 2
+        }
+    } else {
+        for i in 0..raw.len() {
+            let b = raw[i]
+            let w: f64 = font.widths.lookup(b.to_u32()) ?? (if b == ' ' { 278.0 } else if b == 'i' || b == 'l' || b == '.' || b == ',' || b == ':' || b == ';' { 250.0 } else if b == 'm' || b == 'w' || b == 'M' || b == 'W' { 780.0 } else { font.default_width })
+            total = total + (w / 1000.0) * font_size + char_space
+            if b == ' ' { total = total + word_space }
+        }
+    }
+    total * (h_scale / 100.0)
+}
+
+@derive(Copy)
+enum OpArg {
+    Num(f64),
+    Str(PdfSpan),
+    Name(PdfSpan),
+    Array(PdfSpan),
+}
+
+fn skip_inline_image(data: [u8], pos: u64) -> u64 {
+    let n = data.len()
+    let i = pos
+    while i + 2 < n {
+        if pdf_is_ws(data[i]) && data[i + 1] == 'E' && data[i + 2] == 'I' && (i + 3 >= n || pdf_is_ws(data[i + 3])) {
+            return i + 3
+        }
+        i += 1
+    }
+    n
+}
+
+fn emit_rule_if_axis(mut rules: Vec<RuleSeg>, p0: (f64, f64), p1: (f64, f64)) {
+    let (x0, y0) = p0
+    let (x1, y1) = p1
+    let dx = abs_f64(x1 - x0)
+    let dy = abs_f64(y1 - y0)
+    if dy <= 1.5 && dx >= 6.0 {
+        let lx = if x0 < x1 { x0 } else { x1 }
+        let rx = if x0 > x1 { x0 } else { x1 }
+        rules.push(RuleSeg { x0: lx, y0: (y0 + y1) * 0.5, x1: rx, y1: (y0 + y1) * 0.5, horiz: true })
+    } else if dx <= 1.5 && dy >= 6.0 {
+        let by = if y0 < y1 { y0 } else { y1 }
+        let ty = if y0 > y1 { y0 } else { y1 }
+        rules.push(RuleSeg { x0: (x0 + x1) * 0.5, y0: by, x1: (x0 + x1) * 0.5, y1: ty, horiz: false })
+    }
+}
+
+fn flush_path(mut rules: Vec<RuleSeg>, mut path: Vec<PathPt>, ctm: Affine, is_fill: bool) {
+    for i in 0..path.len() {
+        let seg = path[i]
+        let p0 = affine_apply(ctm, seg.x0, seg.y0)
+        let p1 = affine_apply(ctm, seg.x1, seg.y1)
+        if seg.is_rect {
+            let (ax, ay) = p0
+            let (bx, by) = p1
+            let rx0 = if ax < bx { ax } else { bx }
+            let rx1 = if ax > bx { ax } else { bx }
+            let ry0 = if ay < by { ay } else { by }
+            let ry1 = if ay > by { ay } else { by }
+            let w = rx1 - rx0
+            let h = ry1 - ry0
+            if is_fill {
+                // Thin filled rectangles are how Word/LaTeX/Chrome draw table borders.
+                if h <= 3.5 && w >= 6.0 {
+                    rules.push(RuleSeg { x0: rx0, y0: (ry0 + ry1) * 0.5, x1: rx1, y1: (ry0 + ry1) * 0.5, horiz: true })
+                } else if w <= 3.5 && h >= 6.0 {
+                    rules.push(RuleSeg { x0: (rx0 + rx1) * 0.5, y0: ry0, x1: (rx0 + rx1) * 0.5, y1: ry1, horiz: false })
+                }
+            } else if w >= 6.0 && h >= 6.0 {
+                rules.push(RuleSeg { x0: rx0, y0: ry0, x1: rx1, y1: ry0, horiz: true })
+                rules.push(RuleSeg { x0: rx0, y0: ry1, x1: rx1, y1: ry1, horiz: true })
+                rules.push(RuleSeg { x0: rx0, y0: ry0, x1: rx0, y1: ry1, horiz: false })
+                rules.push(RuleSeg { x0: rx1, y0: ry0, x1: rx1, y1: ry1, horiz: false })
+            } else {
+                emit_rule_if_axis(mut rules, (rx0, ry0), (rx1, ry1))
+            }
+        } else {
+            emit_rule_if_axis(mut rules, p0, p1)
+        }
+    }
+    path.clear()
+}
+
+pub fn interpret_content_stream(
+    stream: [u8],
+    fonts: [FontInfo],
+    mut font_index: Map<str, u64>,
+    mut out: PdfPageRaw,
+    init_ctm: Affine,
+) {
+    let gs = GState {
+        ctm: init_ctm,
+        font_size: 10.0,
+        font_idx: 0,
+        char_space: 0.0,
+        word_space: 0.0,
+        h_scale: 100.0,
+        leading: 0.0,
+        rise: 0.0,
+    }
+    let gs_stack: Vec<GState> = []
+    let tm = affine_id()
+    let tlm = affine_id()
+    let args: Vec<OpArg> = []
+    let path: Vec<PathPt> = []
+    let cur_px: f64 = 0.0
+    let cur_py: f64 = 0.0
+    let start_px: f64 = 0.0
+    let start_py: f64 = 0.0
+    let raw_tmp: Vec<u8> = []
+    let txt_buf = std.bytes.Bytes.new()
+
+    let i: u64 = 0
+    let n = stream.len()
+    while i < n {
+        i = pdf_skip_ws(stream, i)
+        if i >= n {
+            break
+        }
+        let c = stream[i]
+        if c == '(' || c == '<' || c == '[' {
+            let e = pdf_skip_obj(stream, i)
+            if c == '(' || (c == '<' && (i + 1 >= n || stream[i + 1] != '<')) {
+                args.push(.Str(PdfSpan { start: i, end: e }))
+            } else if c == '[' {
+                args.push(.Array(PdfSpan { start: i, end: e }))
+            }
+            i = e
+        } else if c == '/' {
+            let e = pdf_skip_obj(stream, i)
+            args.push(.Name(PdfSpan { start: i + 1, end: e }))
+            i = e
+        } else if (c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' {
+            if pdf_read_num(stream, i) is .Some((v, e)) {
+                if e > i {
+                    args.push(.Num(v))
+                    i = e
+                    continue
+                }
+            }
+            i += 1
+        } else {
+            let s = i
+            while i < n && !pdf_is_ws(stream[i]) && !pdf_is_delim(stream[i]) {
+                i += 1
+            }
+            if i == s {
+                i += 1
+                continue
+            }
+            let op = stream[s..i]
+            if bytes_eq(op, "q") {
+                if gs_stack.len() < 64 {
+                    gs_stack.push(gs.clone())
+                }
+            } else if bytes_eq(op, "Q") {
+                gs = gs_stack.pop() ?? gs.clone()
+            } else if bytes_eq(op, "cm") && args.len() >= 6 {
+                let k = args.len() - 6
+                if args[k] is .Num(a) && args[k + 1] is .Num(b) && args[k + 2] is .Num(cc) && args[k + 3] is .Num(d) && args[k + 4] is .Num(e) && args[k + 5] is .Num(f) {
+                    let m = Affine { a: a, b: b, c: cc, d: d, e: e, f: f }
+                    gs.ctm = affine_mul(m, gs.ctm)
+                }
+            } else if bytes_eq(op, "BT") {
+                tm = affine_id()
+                tlm = affine_id()
+            } else if bytes_eq(op, "ET") {
+                tm = affine_id()
+                tlm = affine_id()
+            } else if bytes_eq(op, "Tf") && args.len() >= 2 {
+                let k = args.len() - 2
+                if args[k] is .Name(nsp) && args[k + 1] is .Num(sz) {
+                    let name_bytes = stream[nsp.start..nsp.end]
+                    let nbuf = std.bytes.Bytes.new()
+                    nbuf.push_bytes(name_bytes)
+                    let key = nbuf.into_str_lossy()
+                    if font_index.lookup(key) is .Some(fi) {
+                        gs.font_idx = fi
+                    }
+                    gs.font_size = abs_f64(sz)
+                    if gs.font_size < 0.5 { gs.font_size = 10.0 }
+                }
+            } else if bytes_eq(op, "Tc") && args.len() >= 1 {
+                if args[args.len() - 1] is .Num(v) { gs.char_space = v }
+            } else if bytes_eq(op, "Tw") && args.len() >= 1 {
+                if args[args.len() - 1] is .Num(v) { gs.word_space = v }
+            } else if bytes_eq(op, "Tz") && args.len() >= 1 {
+                if args[args.len() - 1] is .Num(v) { gs.h_scale = v }
+            } else if bytes_eq(op, "TL") && args.len() >= 1 {
+                if args[args.len() - 1] is .Num(v) { gs.leading = v }
+            } else if bytes_eq(op, "Ts") && args.len() >= 1 {
+                if args[args.len() - 1] is .Num(v) { gs.rise = v }
+            } else if bytes_eq(op, "Tm") && args.len() >= 6 {
+                let k = args.len() - 6
+                if args[k] is .Num(a) && args[k + 1] is .Num(b) && args[k + 2] is .Num(cc) && args[k + 3] is .Num(d) && args[k + 4] is .Num(e) && args[k + 5] is .Num(f) {
+                    tm = Affine { a: a, b: b, c: cc, d: d, e: e, f: f }
+                    tlm = tm
+                }
+            } else if (bytes_eq(op, "Td") || bytes_eq(op, "TD")) && args.len() >= 2 {
+                let k = args.len() - 2
+                if args[k] is .Num(tx) && args[k + 1] is .Num(ty) {
+                    if bytes_eq(op, "TD") {
+                        gs.leading = 0.0 - ty
+                    }
+                    let shift = Affine { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: tx, f: ty }
+                    tlm = affine_mul(shift, tlm)
+                    tm = tlm
+                }
+            } else if bytes_eq(op, "T*") {
+                let shift = Affine { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 - gs.leading }
+                tlm = affine_mul(shift, tlm)
+                tm = tlm
+            } else if (bytes_eq(op, "Tj") || bytes_eq(op, "'") || bytes_eq(op, "\"")) && args.len() >= 1 {
+                if bytes_eq(op, "'") || bytes_eq(op, "\"") {
+                    let shift = Affine { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 - gs.leading }
+                    tlm = affine_mul(shift, tlm)
+                    tm = tlm
+                }
+                if args[args.len() - 1] is .Str(ssp) {
+                    raw_tmp.clear()
+                    pdf_decode_str(stream, ssp, mut raw_tmp)
+                    let fidx = gs.font_idx
+                    let has_font = fidx < fonts.len()
+                    txt_buf.clear()
+                    let garbled: u64 = 0
+                    let adv: f64 = 0.0
+                    if has_font {
+                        let f = fonts[fidx]
+                        garbled = cmap_decode_into(f.cmap, raw_tmp, mut txt_buf)
+                        adv = approx_text_width(f, raw_tmp, gs.font_size, gs.h_scale, gs.char_space, gs.word_space)
+                    } else {
+                        let df = default_font()
+                        garbled = cmap_decode_into(df.cmap, raw_tmp, mut txt_buf)
+                        adv = approx_text_width(df, raw_tmp, gs.font_size, gs.h_scale, gs.char_space, gs.word_space)
+                    }
+                    let text_s = bytes_take_str(mut txt_buf)
+                    let trm = affine_mul(tm, gs.ctm)
+                    let (x0, y0) = affine_apply(trm, 0.0, gs.rise)
+                    let (x1, _y1) = affine_apply(trm, adv, gs.rise)
+                    let eff_sz = gs.font_size * abs_f64(if trm.d != 0.0 { trm.d } else { trm.a })
+                    if eff_sz < 0.5 { eff_sz = gs.font_size }
+                    out.garbled_count += garbled
+                    if !text_s.is_empty() {
+                        out.char_count += text_s.len()
+                        let lx = if x0 <= x1 { x0 } else { x1 }
+                        let rx = if x0 >= x1 { x0 } else { x1 }
+                        let bold = if has_font { fonts[fidx].is_bold } else { false }
+                        out.spans.push(TextSpan {
+                            x0: lx,
+                            y0: y0,
+                            x1: rx,
+                            y1: y0 + eff_sz,
+                            font_size: eff_sz,
+                            is_bold: bold,
+                            text: move text_s,
+                        })
+                    }
+                    tm.e = tm.e + adv * tm.a
+                    tm.f = tm.f + adv * tm.b
+                }
+            } else if bytes_eq(op, "TJ") && args.len() >= 1 {
+                if args[args.len() - 1] is .Array(asp) {
+                    let items = pdf_array_items(stream, asp)
+                    let fidx = gs.font_idx
+                    let has_font = fidx < fonts.len()
+                    let trm0 = affine_mul(tm, gs.ctm)
+                    let (start_x, start_y) = affine_apply(trm0, 0.0, gs.rise)
+                    let eff_sz = gs.font_size * abs_f64(if trm0.d != 0.0 { trm0.d } else { trm0.a })
+                    if eff_sz < 0.5 { eff_sz = gs.font_size }
+                    txt_buf.clear()
+                    let total_adv: f64 = 0.0
+                    let garbled_total: u64 = 0
+                    for m in 0..items.len() {
+                        let it = items[m]
+                        if it.start < it.end && (stream[it.start] == '(' || stream[it.start] == '<') {
+                            raw_tmp.clear()
+                            pdf_decode_str(stream, it, mut raw_tmp)
+                            if has_font {
+                                let f = fonts[fidx]
+                                garbled_total += cmap_decode_into(f.cmap, raw_tmp, mut txt_buf)
+                                total_adv = total_adv + approx_text_width(f, raw_tmp, gs.font_size, gs.h_scale, gs.char_space, gs.word_space)
+                            } else {
+                                let df = default_font()
+                                garbled_total += cmap_decode_into(df.cmap, raw_tmp, mut txt_buf)
+                                total_adv = total_adv + approx_text_width(df, raw_tmp, gs.font_size, gs.h_scale, gs.char_space, gs.word_space)
+                            }
+                        } else if pdf_read_num(stream, it.start) is .Some((kern, _)) {
+                            let dx = (0.0 - kern / 1000.0) * gs.font_size * (gs.h_scale / 100.0)
+                            total_adv = total_adv + dx
+                            // Standard PDF word-space kerning threshold.
+                            if kern < -140.0 && !txt_buf.is_empty() && txt_buf.byte(txt_buf.len() - 1) != ' ' {
+                                txt_buf.push_byte(' ')
+                            }
+                        }
+                    }
+                    let text_s = bytes_take_str(mut txt_buf)
+                    out.garbled_count += garbled_total
+                    if !text_s.is_empty() {
+                        let (end_x, _) = affine_apply(trm0, total_adv, gs.rise)
+                        out.char_count += text_s.len()
+                        let lx = if start_x <= end_x { start_x } else { end_x }
+                        let rx = if start_x >= end_x { start_x } else { end_x }
+                        let bold = if has_font { fonts[fidx].is_bold } else { false }
+                        out.spans.push(TextSpan {
+                            x0: lx,
+                            y0: start_y,
+                            x1: rx,
+                            y1: start_y + eff_sz,
+                            font_size: eff_sz,
+                            is_bold: bold,
+                            text: move text_s,
+                        })
+                    }
+                    tm.e = tm.e + total_adv * tm.a
+                    tm.f = tm.f + total_adv * tm.b
+                }
+            } else if bytes_eq(op, "m") && args.len() >= 2 {
+                let k = args.len() - 2
+                if args[k] is .Num(x) && args[k + 1] is .Num(y) {
+                    cur_px = x
+                    cur_py = y
+                    start_px = x
+                    start_py = y
+                }
+            } else if bytes_eq(op, "l") && args.len() >= 2 {
+                let k = args.len() - 2
+                if args[k] is .Num(x) && args[k + 1] is .Num(y) {
+                    path.push(PathPt { x0: cur_px, y0: cur_py, x1: x, y1: y, is_rect: false })
+                    cur_px = x
+                    cur_py = y
+                }
+            } else if bytes_eq(op, "h") {
+                path.push(PathPt { x0: cur_px, y0: cur_py, x1: start_px, y1: start_py, is_rect: false })
+                cur_px = start_px
+                cur_py = start_py
+            } else if bytes_eq(op, "re") && args.len() >= 4 {
+                let k = args.len() - 4
+                if args[k] is .Num(x) && args[k + 1] is .Num(y) && args[k + 2] is .Num(w) && args[k + 3] is .Num(h) {
+                    path.push(PathPt { x0: x, y0: y, x1: x + w, y1: y + h, is_rect: true })
+                }
+            } else if bytes_eq(op, "S") || bytes_eq(op, "s") {
+                flush_path(mut out.rules, mut path, gs.ctm, false)
+            } else if bytes_eq(op, "f") || bytes_eq(op, "F") || bytes_eq(op, "f*") {
+                flush_path(mut out.rules, mut path, gs.ctm, true)
+            } else if bytes_eq(op, "B") || bytes_eq(op, "B*") || bytes_eq(op, "b") || bytes_eq(op, "b*") {
+                flush_path(mut out.rules, mut path, gs.ctm, false)
+            } else if bytes_eq(op, "n") {
+                path.clear()
+            } else if bytes_eq(op, "BI") {
+                out.image_count += 1
+                i = skip_inline_image(stream, i)
+            } else if bytes_eq(op, "Do") {
+                out.image_count += 1
+            }
+            args.clear()
+        }
+    }
+}

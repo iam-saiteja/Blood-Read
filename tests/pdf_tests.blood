@@ -1,0 +1,200 @@
+namespace bloodread
+
+// Deterministic in-memory PDF builder for golden Tier-0 geometry tests.
+struct PdfObjDef {
+    body: str,
+    stream_bytes: Vec<u8>,
+    compress: bool,
+    has_stream: bool,
+}
+
+fn pdf_plain_obj(body: str) -> PdfObjDef {
+    PdfObjDef { body: body.clone(), stream_bytes: [], compress: false, has_stream: false }
+}
+
+fn pdf_stream_obj(content: str, compress: bool) -> PdfObjDef {
+    PdfObjDef { body: "", stream_bytes: std.bytes.of_str(content), compress: compress, has_stream: true }
+}
+
+fn build_pdf(objs: [PdfObjDef]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_str("%PDF-1.4\n")
+    let offsets: Vec<u64> = Vec.with_capacity<u64>(objs.len())
+    for i in 0..objs.len() {
+        offsets.push(out.len())
+        let num = i + 1
+        out.push_u64(num)
+        out.push_str(" 0 obj\n")
+        let o = objs[i]
+        if o.has_stream {
+            let payload: Vec<u8> = if o.compress {
+                std.compress.deflate.deflate_zlib(o.stream_bytes)
+            } else {
+                o.stream_bytes.clone()
+            }
+            out.push_str("<< /Length ")
+            out.push_u64(payload.len())
+            if o.compress {
+                out.push_str(" /Filter /FlateDecode")
+            }
+            out.push_str(" >>\nstream\n")
+            out.push_bytes(payload)
+            out.push_str("\nendstream\n")
+        } else {
+            out.push_str(o.body)
+            out.push_byte('\n')
+        }
+        out.push_str("endobj\n")
+    }
+    let xref_off = out.len()
+    out.push_str("xref\n0 ")
+    out.push_u64(objs.len() + 1)
+    out.push_str("\n0000000000 65535 f \n")
+    for i in 0..offsets.len() {
+        let s = std.text.show(offsets[i])
+        let pad = if s.len() < 10 { 10 - s.len() } else { 0 }
+        for _ in 0..pad {
+            out.push_byte('0')
+        }
+        out.push_str(s)
+        out.push_str(" 00000 n \n")
+    }
+    out.push_str("trailer\n<< /Size ")
+    out.push_u64(objs.len() + 1)
+    out.push_str(" /Root 1 0 R >>\nstartxref\n")
+    out.push_u64(xref_off)
+    out.push_str("\n%%EOF\n")
+    std.bytes.Bytes.into_vec(move out)
+}
+
+test "pdf flatedecode headings paragraphs and hyphen dewrap" {
+    let stream = "BT /F1 20 Tf 72 720 Td (Annual Report) Tj /F1 11 Tf 0 -30 Td (Fast algo-) Tj 0 -14 Td (rithms win.) Tj ET"
+    let pdf = build_pdf([
+        pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+        pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"),
+        pdf_plain_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"),
+        pdf_stream_obj(stream, true),
+    ])
+    let doc = parse_bytes(pdf, "report.pdf")?
+    assert doc.pages.len() == 1
+    assert doc.pages[0].confidence == 100
+    let md = to_markdown(doc)
+    assert md.contains("# Annual Report\n")
+    assert md.contains("Fast algorithms win.\n")
+}
+
+test "pdf xy-cut reads two columns left before right" {
+    let stream = """
+BT
+/F1 10 Tf 1 0 0 1 50 700 Tm (Left line one) Tj
+/F1 10 Tf 1 0 0 1 330 700 Tm (Right line one) Tj
+/F1 10 Tf 1 0 0 1 50 686 Tm (Left line two) Tj
+/F1 10 Tf 1 0 0 1 330 686 Tm (Right line two) Tj
+/F1 10 Tf 1 0 0 1 50 672 Tm (Left line three) Tj
+/F1 10 Tf 1 0 0 1 330 672 Tm (Right line three) Tj
+ET
+"""
+    let pdf = build_pdf([
+        pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+        pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"),
+        pdf_plain_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        pdf_stream_obj(stream, true),
+    ])
+    let doc = parse_bytes(pdf, "paper.pdf")?
+    let md = to_markdown(doc)
+    let left_pos = md.find("Left line three")?
+    let right_pos = md.find("Right line one")?
+    assert left_pos < right_pos
+}
+
+test "pdf extracts ruled table grid" {
+    let stream = """
+50 700 m 350 700 l S
+50 680 m 350 680 l S
+50 660 m 350 660 l S
+50 660 m 50 700 l S
+200 660 m 200 700 l S
+350 660 m 350 700 l S
+BT
+/F1 10 Tf 1 0 0 1 60 687 Tm (Metric) Tj
+/F1 10 Tf 1 0 0 1 210 687 Tm (Score) Tj
+/F1 10 Tf 1 0 0 1 60 667 Tm (TEDS) Tj
+/F1 10 Tf 1 0 0 1 210 667 Tm (0.94) Tj
+ET
+"""
+    let pdf = build_pdf([
+        pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+        pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"),
+        pdf_plain_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        pdf_stream_obj(stream, false),
+    ])
+    let doc = parse_bytes(pdf, "table.pdf")?
+    let md = to_markdown(doc)
+    assert md.contains("| Metric | Score |\n")
+    assert md.contains("| --- | --- |\n")
+    assert md.contains("| TEDS | 0.94 |\n")
+}
+
+test "pdf decodes tounicode 2-byte cid hex strings" {
+    let cmap = """
+begincmap
+2 beginbfchar
+<0001> <0048>
+<0002> <0069>
+endbfchar
+endcmap
+"""
+    let stream = "BT /F1 12 Tf 72 700 Td <00010002> Tj ET"
+    let pdf = build_pdf([
+        pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+        pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 6 0 R >>"),
+        pdf_plain_obj("<< /Type /Font /Subtype /Type0 /ToUnicode 5 0 R >>"),
+        pdf_stream_obj(cmap, true),
+        pdf_stream_obj(stream, true),
+    ])
+    let doc = parse_bytes(pdf, "cid.pdf")?
+    let md = to_markdown(doc)
+    assert md.contains("Hi")
+}
+
+test "pdf strips repeating headers and footers across pages" {
+    let p1 = "BT /F1 10 Tf 72 760 Td (Acme Confidential) Tj 0 -300 Td (Body page one) Tj 0 -420 Td (Page 1) Tj ET"
+    let p2 = "BT /F1 10 Tf 72 760 Td (Acme Confidential) Tj 0 -300 Td (Body page two) Tj 0 -420 Td (Page 2) Tj ET"
+    let p3 = "BT /F1 10 Tf 72 760 Td (Acme Confidential) Tj 0 -300 Td (Body page three) Tj 0 -420 Td (Page 3) Tj ET"
+    let pdf = build_pdf([
+        pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+        pdf_plain_obj("<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>"),
+        pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 6 0 R >> >> /Contents 7 0 R >>"),
+        pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 6 0 R >> >> /Contents 8 0 R >>"),
+        pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 6 0 R >> >> /Contents 9 0 R >>"),
+        pdf_plain_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        pdf_stream_obj(p1, false),
+        pdf_stream_obj(p2, false),
+        pdf_stream_obj(p3, false),
+    ])
+    let doc = parse_bytes(pdf, "multi.pdf")?
+    let md = to_markdown(doc)
+    assert !md.contains("Acme Confidential")
+    assert !md.contains("Page 2")
+    assert md.contains("Body page one")
+    assert md.contains("Body page two")
+    assert md.contains("Body page three")
+}
+
+test "pdf flags scanned image-only page with low confidence" {
+    let stream = "q 612 0 0 792 0 0 cm /Im1 Do Q"
+    let pdf = build_pdf([
+        pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+        pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>"),
+        pdf_stream_obj(stream, false),
+    ])
+    let doc = parse_bytes(pdf, "scan.pdf")?
+    assert doc.pages.len() == 1
+    assert doc.pages[0].confidence < 50
+    assert doc.pages[0].flags.contains("scanned")
+}
