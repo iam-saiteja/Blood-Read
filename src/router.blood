@@ -1,0 +1,142 @@
+namespace bloodread
+
+// Effect-typed Tier-1 surgical per-page escalation router.
+// Keeps core binary ML/HTTP/TLS-free: callers plug in any local OCR binary
+// or VLM CLI wrapper via `Escalator` service layers (or MockEscalator in tests).
+
+pub const DEFAULT_ESCALATE_THRESHOLD: u8 = 60
+
+pub shareable service Escalator {
+    fn escalate(source: str, page_index: u64, flags: [str], confidence: u8) -> Option<str> fails { ReadError }
+}
+
+@derive(Copy)
+pub struct EscalationReport {
+    pub total_pages: u64,
+    pub escalated_pages: u64,
+    pub skipped_pages: u64,
+}
+
+// Default zero-overhead offline layer: leaves flagged pages untouched and visible.
+pub layer OfflineEscalator: Escalator {
+    fn escalate(source: str, page_index: u64, flags: [str], confidence: u8) -> Option<str> fails { ReadError } {
+        let _ = source
+        let _ = page_index
+        let _ = flags
+        let _ = confidence
+        .None
+    }
+}
+
+pub fn page_needs_escalation(page: Page, threshold: u8) -> bool {
+    if page.confidence < threshold {
+        return true
+    }
+    for i in 0..page.flags.len() {
+        let f = page.flags[i]
+        if f == "scanned" || f == "empty" || f == "garbled_cmap" || f == "complex_table" {
+            return true
+        }
+    }
+    false
+}
+
+fn join_flags_csv(flags: [str]) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..flags.len() {
+        if i > 0 { out.push_byte(',') }
+        out.push_str(flags[i])
+    }
+    out.into_str_lossy()
+}
+
+// Apply Tier-1 escalation ONLY to pages that fall below `threshold` or carry routing flags.
+// O(pages). High-confidence Tier-0 pages are never sent to external models.
+pub fn apply_escalation(mut doc: Document, threshold: u8) -> EscalationReport needs { Escalator } {
+    let total = doc.pages.len()
+    let escalated: u64 = 0
+    let skipped: u64 = 0
+    for i in 0..total {
+        let needs_it = page_needs_escalation(doc.pages[i], threshold)
+        if !needs_it {
+            skipped += 1
+            continue
+        }
+        let p_idx = doc.pages[i].index
+        let p_conf = doc.pages[i].confidence
+        let p_flags = doc.pages[i].flags.clone()
+        let result = Escalator.escalate(doc.source, p_idx, p_flags, p_conf) catch {
+            _ => .None,
+        }
+        if result is .Some(text) {
+            let trimmed = text.trim()
+            if !trimmed.is_empty() {
+                let blocks: Vec<Block> = [Block {
+                    kind: .RawFallback,
+                    level: 0,
+                    text: move trimmed,
+                    rows: [],
+                }]
+                doc.pages[i].blocks = move blocks
+                doc.pages[i].confidence = 95
+                doc.pages[i].flags.push("escalated")
+                escalated += 1
+                continue
+            }
+        }
+        skipped += 1
+    }
+    EscalationReport {
+        total_pages: total,
+        escalated_pages: escalated,
+        skipped_pages: skipped,
+    }
+}
+
+// Invoke an external OCR/VLM helper command ONLY for flagged pages:
+//   <program> <source> <page_index> <flags_csv>
+// Expects Markdown/plain text on stdout (exit code 0).
+pub fn apply_command_escalation(
+    mut doc: Document,
+    program: str,
+    threshold: u8,
+) -> EscalationReport needs { std.sys.Process } {
+    let total = doc.pages.len()
+    let escalated: u64 = 0
+    let skipped: u64 = 0
+    for i in 0..total {
+        if !page_needs_escalation(doc.pages[i], threshold) {
+            skipped += 1
+            continue
+        }
+        let cmd = std.sys.command(program)
+        cmd.args.push(doc.source.clone())
+        cmd.args.push(std.text.show(doc.pages[i].index))
+        cmd.args.push(join_flags_csv(doc.pages[i].flags))
+        let out = std.sys.Process.run(cmd) catch {
+            _ => {
+                skipped += 1
+                continue
+            }
+        }
+        let trimmed = out.stdout.trim()
+        if !trimmed.is_empty() {
+            doc.pages[i].blocks = [Block {
+                kind: .RawFallback,
+                level: 0,
+                text: move trimmed,
+                rows: [],
+            }]
+            doc.pages[i].confidence = 95
+            doc.pages[i].flags.push("escalated")
+            escalated += 1
+        } else {
+            skipped += 1
+        }
+    }
+    EscalationReport {
+        total_pages: total,
+        escalated_pages: escalated,
+        skipped_pages: skipped,
+    }
+}

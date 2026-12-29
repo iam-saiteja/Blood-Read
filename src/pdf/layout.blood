@@ -84,9 +84,9 @@ pub fn group_spans_to_lines(mut spans: Vec<TextSpan>) -> Vec<LayoutLine> {
         let ref_fs = if lfs > s.font_size { lfs } else { s.font_size }
         let same_row = f64_abs(s.y0 - ly0) <= ref_fs * 0.55
         let gap = s.x0 - lx1
-        // Split horizontal gaps >= 0.85 * ref_fs so table cells & columns stay distinct
-        // while normal inter-word spaces (~0.25-0.45 * ref_fs) merge seamlessly.
-        let same_chunk = gap <= ref_fs * 0.85 && gap >= (0.0 - ref_fs * 1.5)
+        // Split table cell tokens cleanly on >= 0.48 * ref_fs gaps so numeric columns
+        // stay separated for the histogram-bin table solver while prose words remain intact.
+        let same_chunk = gap <= ref_fs * 0.48 && gap >= (0.0 - ref_fs * 1.5)
         if same_row && same_chunk {
             if gap > ref_fs * 0.16 && !buf.is_empty() && buf.byte(buf.len() - 1) != ' ' && !s.text.starts_with(" ") {
                 buf.push_byte(' ')
@@ -156,29 +156,56 @@ struct RuledTable {
     rows: Vec<Vec<str>>,
 }
 
-// Infer column boundaries inside a band of lines via sweep-line X-projection gaps. O(k log k).
+// 1pt-binned horizontal occupancy histogram column splitter for booktabs tables.
+// Finds contiguous column runs separated by zero/low-occupancy valleys, so wide
+// header cells don't collapse narrow numeric columns below them. O(width + spans).
 fn infer_col_splits(band: [LayoutLine], tx0: f64, tx1: f64) -> Vec<f64> {
     let cuts: Vec<f64> = [tx0]
-    if band.len() < 4 {
+    let span_w = tx1 - tx0
+    if band.len() < 4 || span_w < 30.0 || span_w > 4000.0 {
         cuts.push(tx1)
         return cuts
     }
-    let idxs: Vec<u64> = Vec.with_capacity<u64>(band.len())
-    for i in 0..band.len() { idxs.push(i) }
-    idxs.sort_by { a, b =>
-        let xa = band[a].x0
-        let xb = band[b].x0
-        if xa < xb { .Less } else if xa > xb { .Greater } else { .Equal }
-    }
-    let max_right = band[idxs[0]].x1
-    for i in 1..idxs.len() {
-        let l = band[idxs[i]]
-        let gap = l.x0 - max_right
-        if gap >= 8.0 {
-            cuts.push((max_right + l.x0) * 0.5)
+    let bins: u64 = span_w.to_u64() + 2
+    let occ: Vec<u64> = Vec.filled<u64>(bins, 0)
+    // Skip lines that look like a single wide spanning header/caption (> 75% of table width).
+    let usable_rows: u64 = 0
+    for i in 0..band.len() {
+        let l = band[i]
+        if l.x1 - l.x0 >= span_w * 0.72 {
+            continue
         }
-        if l.x1 > max_right {
-            max_right = l.x1
+        usable_rows += 1
+        let b0: u64 = if l.x0 > tx0 { (l.x0 - tx0).to_u64() } else { 0 }
+        let b1: u64 = if l.x1 > tx0 { (l.x1 - tx0).to_u64() } else { 0 }
+        let hi: u64 = if b1 < bins { b1 } else { bins - 1 }
+        if b0 <= hi {
+            for b in b0..=hi {
+                occ[b] = occ[b] + 1
+            }
+        }
+    }
+    if usable_rows < 3 {
+        cuts.push(tx1)
+        return cuts
+    }
+    // Extract contiguous non-empty valleys of width >= 4pt between occupied runs.
+    let in_gap: bool = false
+    let gap_start: u64 = 0
+    let seen_ink: bool = false
+    for b in 0..bins {
+        if occ[b] > 0 {
+            if in_gap && seen_ink && b - gap_start >= 4 {
+                let mid = tx0 + (gap_start.to_f64() + b.to_f64()) * 0.5
+                if mid > tx0 + 6.0 && mid < tx1 - 6.0 {
+                    cuts.push(mid)
+                }
+            }
+            in_gap = false
+            seen_ink = true
+        } else if seen_ink && !in_gap {
+            in_gap = true
+            gap_start = b
         }
     }
     cuts.push(tx1)

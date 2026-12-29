@@ -21,7 +21,7 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 | **pdf_oxide** | Rust | Native, no C/C++ deps | PDF-focused | Pure native PDF engine |
 | **weavon extract** | Rust | Single self-contained binary | PDF/DOCX/PPTX/EPUB/HTML | Multi-column layout sorting |
 | **undoc** | Rust | Native CLI/lib | Office only (DOCX/XLSX/PPTX) | Pure OOXML parsers |
-| **bloodread** *(this repo)* | **Blood** | **357 KB stripped (M1 + M2 complete)** | **Unified: PDF, DOCX, XLSX, PPTX, EPUB, HTML, CSV, TSV + MCP** | **Two-tier: pure `O(n)`/`O(n log n)` Tier 0 + surgical per-page Tier 1 (M3)** |
+| **bloodread** *(this repo)* | **Blood** | **526 KB stripped (M1 + M2 + M3)** | **Unified: PDF, DOCX, XLSX, PPTX, EPUB, HTML, CSV, TSV + MCP + Tier-1 Router** | **Two-tier: pure `O(n)`/`O(n log n)` Tier 0 + effect-typed Tier-1 escalation** |
 
 ## Project Layout
 
@@ -39,6 +39,7 @@ src/
     html.blood          # Single-pass HTML parser
     office.blood        # DOCX (gridSpan) / XLSX (named sheets, bools) / PPTX (notes)
     epub.blood          # EPUB (container.xml -> OPF manifest/spine -> HTML)
+  router.blood          # Effect-typed Tier-1 surgical per-page Escalator router
   mcp.blood             # Stdio MCP JSON-RPC 2.0 server (read_doc, inspect_doc, read_page)
   pdf/
     obj.blood           # Xref (classic + XRef stream), ObjStm, FlateDecode + PNG predictor
@@ -59,17 +60,17 @@ docs/
 |---|---|---|
 | **M1 — Foundation, Office & MCP** | **Done** (**341 KB**) | AST, Markdown/JSON renderers, ZIP, XML, CSV/TSV, HTML, DOCX (`gridSpan`), XLSX (sheet names, booleans), PPTX (speaker notes), EPUB (OPF spine), CLI, stdio MCP server (`read_doc`, `inspect_doc`, `read_page`). |
 | **M2 — Tier-0 PDF Engine** | **Done** (**357 KB**) | Classic `xref` + PDF 1.5+ XRef streams + ObjStm + corrupt-xref scan repair, `FlateDecode` (single-EOL safe for Adler-32 bytes ending in `0x0A`/`0x0D`) + PNG predictor, `ToUnicode` CMap + WinAnsi, Form XObject `Do` recursion, rotated watermark filter, baseline snapping, repeating header/footer strip, multi-table solver (grid + `booktabs` H-rule), XY-cut multi-column reading order, LaTeX bold font detection, per-page confidence flags. 19/19 tests passing. |
-| **M3 — Tier-1 Escalation** | Next | Effect-typed per-page escalation (local OCR / VLM endpoint) + table cell refinement for dense `booktabs` / financial tables. |
-| **M4 — Wasm & Public Benchmarks** | Pending | `.wasm` bundle + `DP-Bench` (`NID`, `TEDS`, `MHS`), `OmniDocBench`, `opendataloader-bench` vs competitors. |
+| **M3 — Tier-1 Escalation & Table Upgrade** | **Done** (**526 KB**) | Effect-typed `Escalator` service (`OfflineEscalator`, `CommandEscalator` via `--escalate-cmd` / `--escalate-threshold`, `MockEscalator`), plus 1pt-binned column-occupancy histogram splitter for `booktabs` H-rule-only tables. 22/22 tests passing. |
+| **M4 — Wasm & Public Benchmarks** | Next | `.wasm` bundle + head-to-head `DP-Bench` (`NID`, `TEDS`, `MHS`), `OmniDocBench`, and `opendataloader-bench` vs competitors. |
 
-## Early Real-World PDF Measurements (M2, single machine, cold CLI)
+## Early Real-World PDF Measurements (M3, single machine, cold CLI)
 
-> *These are real external PDFs (not synthetic unit tests). Full public benchmark scores (`DP-Bench`, `OmniDocBench`) arrive in Milestone 4.*
+> *These are real external PDFs (not synthetic unit tests). Full public benchmark scores (`DP-Bench`, `OmniDocBench`, `opendataloader-bench`) arrive in Milestone 4.*
 
 | Document | Pages | Wall Time | Peak RSS | Result |
 |---|---|---|---|---|
-| W3C `dummy.pdf` (13 KB) | 1 | `0.00s` | `2.0 MB` | Exact match: `Dummy PDF file` |
-| arXiv `1706.03762` *Attention Is All You Need* (2.2 MB) | 15 | `0.04s` (`2.6 ms/page`) | `5.1 MB` | All 11 top-level headings extracted, rotated `arXiv` watermark removed, Unicode (`Łukasz`, `∗`, `†`, `‡`) decoded; **known gap:** dense multi-column `booktabs` tables (Tables 1–4) need histogram-bin column splitting & per-span table assignment (next accuracy push). |
+| W3C `dummy.pdf` (13 KB) | 1 | `0.00s` | `2.16 MB` | Exact match: `Dummy PDF file` |
+| arXiv `1706.03762` *Attention Is All You Need* (2.2 MB) | 15 | `0.04s` (`2.6 ms/page`) | `5.2 MB` | All 11 top-level headings extracted, rotated `arXiv` watermark removed, Unicode (`Łukasz`, `∗`, `†`, `‡`) decoded, **3 real `booktabs` tables extracted** (Table 1 & Table 4 cell-by-cell; Table 3 numeric columns partially grouped — next accuracy push for M4). |
 
 ## Complexity Summary
 
