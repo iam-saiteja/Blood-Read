@@ -240,7 +240,7 @@ Evaluated with `llamaindex/ParseBench`'s official deterministic evaluators (`TED
 
 ## Cross-Segment Global Context: `opendataloader-bench` (200 PDFs, All 16 Engines)
 
-> *Evaluated with the exact official `evaluator.py` (`NID` on 200 docs, `TEDS` on 42 docs, `MHS` on 107 docs) from `opendataloader-project/opendataloader-bench` (Apache-2.0). Full JSON: [bench/opendataloader_bench_results.json](bench/opendataloader_bench_results.json).*
+> *Evaluated with the exact official `evaluator.py` (`NID` on 200 docs, `TEDS` on 42 docs, `MHS` on 107 docs) from `opendataloader-project/opendataloader-bench` (Apache-2.0). Raw per-document proof: [bench/evidence/odl_v040_evaluation.json](bench/evidence/odl_v040_evaluation.json) & [odl_v040_evaluation.csv](bench/evidence/odl_v040_evaluation.csv). Summary: [bench/opendataloader_bench_results.json](bench/opendataloader_bench_results.json). Runner: [bench/run_odl_bench.py](bench/run_odl_bench.py).*
 
 ![opendataloader-bench 200 PDFs Overall Accuracy](docs/assets/leaderboard_overall.png)
 
@@ -285,6 +285,15 @@ blood build --opt 3 --lto full -o dist/bloodread-opt3 && strip dist/bloodread-op
 blood build --emit cdylib --target wasm32-unknown --opt z -o dist/bloodread_lib.wasm
 
 # Reproduce benchmark suites & charts
+# 1. Official 200-PDF opendataloader-bench (invokes unmodified src/evaluator.py)
+git clone --depth 1 https://github.com/opendataloader-project/opendataloader-bench /tmp/odl-bench
+python bench/run_odl_bench.py --bloodread dist/bloodread-opt3 --odl-dir /tmp/odl-bench --out-dir /tmp/odl_runs --engine bloodread-v040
+
+# 2. ParseBench v1 deterministic evaluators (Tables + Formatting; pass --styles for inline bold/italic)
+python bench/run_parsebench_v1.py --bloodread dist/bloodread-opt3 --pb-repo /path/to/ParseBench --pb-data /path/to/llamaindex-ParseBench --dimensions tables,formatting --styles --out-json bench/parsebench_v1_results.json
+
+# 3. Blind 400-page holdout, 1,220-PDF speed, 114-file multi-format & charts
+python bench/run_holdout_bench.py --bloodread dist/bloodread-opt3 --pdf-dir /path/to/holdout_pdfs --out-json bench/holdout_v040.json
 python bench/pdf_oxide_style_bench.py
 python bench/run_multiformat_bench.py dist/bloodread-opt3 /path/to/unstructured/example-docs bench/multiformat_results_all.json
 python bench/run_bench.py --bloodread dist/bloodread-opt3 --out-json bench/results_v030.json

@@ -1,0 +1,70 @@
+{
+  "version": "0.4.0",
+  "odl_score": {
+    "overall_mean": 0.8608968232553152,
+    "nid_mean": 0.9090360078074627,
+    "nid_s_mean": 0.9138861422951838,
+    "teds_mean": 0.7428897564401502,
+    "teds_s_mean": 0.7655957193876469,
+    "mhs_mean": 0.7704721301264849,
+    "mhs_s_mean": 0.8585896763123262
+  },
+  "odl_elapsed_s": 0.723,
+  "json_bbox_coverage": {
+    "with_bbox": 2916,
+    "total_blocks": 2916,
+    "pct": 100.0
+  },
+  "parsebench_v1_formatting_styles": {
+    "doc_mean_pct": 23.82,
+    "doc_mean_non_empty_pct": 29.17,
+    "by_rule_type": {
+      "is_bold": {
+        "count": 2063,
+        "score_pct": 26.08
+      },
+      "is_title": {
+        "count": 1869,
+        "score_pct": 34.4
+      },
+      "is_italic": {
+        "count": 652,
+        "score_pct": 21.47
+      },
+      "is_underline": {
+        "count": 405,
+        "score_pct": 0.0
+      },
+      "title_hierarchy_percent": {
+        "count": 401,
+        "score_pct": 20.7
+      },
+      "is_sup": {
+        "count": 317,
+        "score_pct": 0.0
+      },
+      "is_latex": {
+        "count": 123,
+        "score_pct": 0.0
+      },
+      "is_mark": {
+        "count": 88,
+        "score_pct": 0.0
+      },
+      "is_strikeout": {
+        "count": 44,
+        "score_pct": 0.0
+      },
+      "is_sub": {
+        "count": 14,
+        "score_pct": 7.14
+      },
+      "is_code_block": {
+        "count": 10,
+        "score_pct": 0.0
+      }
+    }
+  },
+  "holdout_mean_sim_pymupdf": 0.872,
+  "holdout_total_ms": 841.8
+}
