@@ -40,6 +40,7 @@ pub struct TextSpan {
     pub y1: f64,
     pub font_size: f64,
     pub is_bold: bool,
+    pub is_italic: bool,
     pub rotated: bool,
     pub text: str,
 }
@@ -86,6 +87,7 @@ struct PathPt {
 pub struct FontInfo {
     pub name: str,
     pub is_bold: bool,
+    pub is_italic: bool,
     pub is_mono: bool,
     pub cmap: PdfCMap,
     pub widths: Map<u32, f64>,
@@ -96,6 +98,7 @@ fn default_font() -> FontInfo {
     FontInfo {
         name: "",
         is_bold: false,
+        is_italic: false,
         is_mono: false,
         cmap: cmap_new(),
         widths: Map.new(),
@@ -388,6 +391,7 @@ pub fn interpret_content_stream(
                         let lx = if x0 <= x1 { x0 } else { x1 }
                         let rx = if x0 >= x1 { x0 } else { x1 }
                         let bold = if has_font { fonts[fidx].is_bold } else { false }
+                        let italic = if has_font { fonts[fidx].is_italic } else { false }
                         out.spans.push(TextSpan {
                             x0: lx,
                             y0: y0,
@@ -395,6 +399,7 @@ pub fn interpret_content_stream(
                             y1: y0 + eff_sz,
                             font_size: eff_sz,
                             is_bold: bold,
+                            is_italic: italic,
                             rotated: is_rot,
                             text: move text_s,
                         })
@@ -418,6 +423,7 @@ pub fn interpret_content_stream(
                     let span_start_adv: f64 = 0.0
                     let garbled_total: u64 = 0
                     let bold = if has_font { fonts[fidx].is_bold } else { false }
+                    let italic = if has_font { fonts[fidx].is_italic } else { false }
                     for m in 0..tj_items.len() {
                         let it = tj_items[m]
                         if it.start < it.end && (stream[it.start] == '(' || stream[it.start] == '<') {
@@ -450,6 +456,7 @@ pub fn interpret_content_stream(
                                         y1: start_y + eff_sz,
                                         font_size: eff_sz,
                                         is_bold: bold,
+                                        is_italic: italic,
                                         rotated: is_rot,
                                         text: move seg_s,
                                     })
@@ -480,6 +487,7 @@ pub fn interpret_content_stream(
                             y1: start_y + eff_sz,
                             font_size: eff_sz,
                             is_bold: bold,
+                            is_italic: italic,
                             rotated: is_rot,
                             text: move text_s,
                         })

@@ -306,3 +306,25 @@ test "html table preserves colspan and rowspan as html" {
     assert md.contains("<th rowspan=\"2\">Unit</th>")
     assert md.contains("<tr><td>Acc</td><td>F1</td></tr>")
 }
+
+test "pdf json emits bbox and --styles emits inline bold and italic" {
+    let stream = "BT /F1 11 Tf 72 700 Td (Plain ) Tj /F2 11 Tf (Bold) Tj /F1 11 Tf ( and ) Tj /F3 11 Tf (Italic) Tj ET"
+    let pdf = build_pdf([
+        pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+        pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >> >> /Contents 7 0 R >>"),
+        pdf_plain_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        pdf_plain_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"),
+        pdf_plain_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >>"),
+        pdf_stream_obj(stream, false),
+    ])
+    let doc = parse_bytes(pdf, "styles.pdf")?
+    let plain_md = to_markdown(doc)
+    assert plain_md.contains("Plain Bold and Italic")
+    assert !plain_md.contains("**Bold**")
+    let styled_md = to_markdown_opts(doc, true)
+    assert styled_md.contains("**Bold**")
+    assert styled_md.contains("*Italic*")
+    let js = to_json(doc)
+    assert js.contains("\"bbox\":[72,700,")
+}

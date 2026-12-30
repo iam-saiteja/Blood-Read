@@ -75,8 +75,14 @@ pub fn apply_escalation(mut doc: Document, threshold: u8) -> EscalationReport ne
                     kind: .RawFallback,
                     level: 0,
                     text: move trimmed,
+                    styled: "",
                     rows: [],
                     html: "",
+                    has_bbox: false,
+                    x0: 0.0,
+                    y0: 0.0,
+                    x1: 0.0,
+                    y1: 0.0,
                 }]
                 doc.pages[i].blocks = move blocks
                 doc.pages[i].confidence = 95
@@ -126,8 +132,14 @@ pub fn apply_command_escalation(
                 kind: .RawFallback,
                 level: 0,
                 text: move trimmed,
+                styled: "",
                 rows: [],
                 html: "",
+                has_bbox: false,
+                x0: 0.0,
+                y0: 0.0,
+                x1: 0.0,
+                y1: 0.0,
             }]
             doc.pages[i].confidence = 95
             doc.pages[i].flags.push("escalated")

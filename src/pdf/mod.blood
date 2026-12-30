@@ -30,6 +30,17 @@ fn load_font(data: [u8], mut doc: PdfDoc, font_obj_num: u64, font_name: str, mut
             || find_bytes(bf, "SFBX", 0, bf.len()).is_some() {
             info.is_bold = true
         }
+        if find_bytes(bf, "Italic", 0, bf.len()).is_some()
+            || find_bytes(bf, "italic", 0, bf.len()).is_some()
+            || find_bytes(bf, "Oblique", 0, bf.len()).is_some()
+            || find_bytes(bf, "oblique", 0, bf.len()).is_some()
+            || find_bytes(bf, "Slant", 0, bf.len()).is_some()
+            || find_bytes(bf, "slant", 0, bf.len()).is_some()
+            || find_bytes(bf, "CMTI", 0, bf.len()).is_some()
+            || find_bytes(bf, "CMSL", 0, bf.len()).is_some()
+            || find_bytes(bf, "SFTI", 0, bf.len()).is_some() {
+            info.is_italic = true
+        }
         if find_bytes(bf, "Courier", 0, bf.len()).is_some()
             || find_bytes(bf, "Mono", 0, bf.len()).is_some()
             || find_bytes(bf, "Consolas", 0, bf.len()).is_some()
@@ -595,7 +606,7 @@ pub fn parse_pdf(data: [u8], source: str) -> Document fails { ReadError } {
                     if cx >= spec.x0 - 4.0 && cx <= spec.x1 + 4.0 && cy >= spec.y0 - 4.0 && cy <= spec.y1 + 4.0 {
                         kept.push(TextSpan {
                             x0: sp.x0, y0: sp.y0, x1: sp.x1, y1: sp.y1,
-                            font_size: sp.font_size, is_bold: sp.is_bold, rotated: sp.rotated, text: sp.text.clone(),
+                            font_size: sp.font_size, is_bold: sp.is_bold, is_italic: sp.is_italic, rotated: sp.rotated, text: sp.text.clone(),
                         })
                     }
                 }

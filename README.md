@@ -3,7 +3,8 @@
 A minimal, zero-dependency, universal **document → Markdown & JSON AST** engine written in **Blood**.
 
 - **Zero external runtime deps:** no Python, no Node, no PyTorch, no Poppler, no LibreOffice.
-- **Tiny footprint (`v0.3.0`):** **`422.3 KB`** (`--opt z`) / **`664.5 KB`** (`--opt 3 --lto full`) stripped native binary, and **`324.1 KB` raw / `113.9 KB` gzip-9** freestanding **WebAssembly (`.wasm`)** with **zero imports**.
+- **Tiny footprint (`v0.4.0`):** **`429.0 KB`** (`--opt z`) / **`684.5 KB`** (`--opt 3 --lto full`) stripped native binary, and **`331.1 KB` raw / `116.5 KB` gzip-9** freestanding **WebAssembly (`.wasm`)** with **zero imports**.
+- **Production RAG features (`v0.4.0`):** **`100%` per-block JSON `bbox: [x0, y0, x1, y1]`** (`2,916/2,916` blocks on 200 ODL PDFs) for click-to-source visual grounding, **opt-in `--styles`** for inline `**bold**` / `*italic*` Markdown, and universal `colspan`/`rowspan` HTML tables — with **zero regression** on default Markdown!
 - **Two clear segments in document parsing:**
   - **Segment 2 — Lightweight, Deterministic, Zero-ML Parsers *(our category)*:** `bloodread`, `pdf_oxide`, `PyMuPDF` / `PyMuPDF4LLM`, `pypdfium2`, `pypdf`, `pdfplumber`, `MarkItDown`, `OpenDataLoader` (local), `EdgeParse`, `Unstructured` (fast), `LiteParse` (no OCR). **`bloodread v0.3.0` leads this segment on footprint, real-world speed (`1,220` PDFs, `5.88×` faster total than warm `pdf_oxide`, `1,101/1,220` wins), multi-format zero-dep coverage (`113/114`), and born-digital 200-PDF accuracy (`0.860897`, `#1` lightweight).**
   - **Segment 1 — Heavy ML / VLM / Commercial OCR & Agentic Pipelines *(separate category)*:** `Docling`, `Marker`, `MinerU`, `LlamaParse`, `Reducto`, `Surya OCR 2`, `PaddleOCR-VL`, `ExtractBench` agents. Multi-GB weights or paid APIs that handle **scans, handwriting, charts, formulas → LaTeX, and schema extraction** alongside parsing. Reported separately below for honest cross-segment context (`#5 / 16` overall on 200-PDF `opendataloader-bench`!).
@@ -61,9 +62,9 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 
 | Artifact | Size on Disk / Install | Peak RSS |
 |---|---|---|
-| **`bloodread_lib.wasm`** (freestanding, 0 imports) | **`113.9 KB` gzip-9** (`324.1 KB` raw) | — |
-| **`bloodread --opt z`** (native stripped, all 8 formats + MCP) | **`422.3 KB`** (`432,384 B`) | **`9.18 MB`** *(peak / 200 PDFs)* |
-| **`bloodread --opt 3 --lto full`** (native stripped, fastest) | **`664.5 KB`** (`680,400 B`) | **`10.29 MB`** *(peak / 200 PDFs)* |
+| **`bloodread_lib.wasm`** (freestanding, 0 imports) | **`116.5 KB` gzip-9** (`331.1 KB` raw) | — |
+| **`bloodread --opt z`** (native stripped, all 8 formats + MCP) | **`429.0 KB`** (`439,280 B`) | **`8.77 MB`** *(peak / 200 PDFs)* |
+| **`bloodread --opt 3 --lto full`** (native stripped, fastest) | **`684.5 KB`** (`700,880 B`) | **`8.90 MB`** *(peak / 200 PDFs)* |
 | `edgeparse` *(reported)* | `~15 MB` single binary | Very low |
 | `pdf_oxide` *(measured wheel)* | `63.2 MB` | `42.47 MB` *(4.3 MB PDF)* |
 | `pymupdf4llm` *(measured)* | `118.0 MB` + `numpy`/`onnxruntime` | `265.02 MB` *(4.3 MB PDF)* |
@@ -111,7 +112,7 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 
 | Lightweight Engine *(OS – Local)* | Tables (`TEDS`) | Content Faithfulness | Semantic Formatting | Charts | Visual Grounding |
 |---|---:|---:|---:|---:|---:|
-| **`bloodread v0.3.0` *(frozen, 664.5 KB, 0 deps)*** | **`33.79%`** *(non-empty: `38.69%`, struct: `43.06%`)* | **`61.63%`** *(partial 200/506 alpha; `71.0%` non-empty)*† | **`18.30%`** *(non-empty: `22.82%`)* | N/A *(Tier 1)* | N/A *(no bbox)* |
+| **`bloodread v0.4.0` *(opt-in `--styles` + JSON `bbox`)*** | **`33.79%`** *(non-empty: `38.69%`, struct: `43.06%`)* | **`61.63%`** *(partial 200/506 alpha; `71.0%` non-empty)*† | **`23.82%`** *(non-empty: `29.17%`; default: `18.30%`)* | N/A *(Tier 1)* | `bbox` emitted *(unscored)* |
 | `PyMuPDF4LLM` | `56.93%` | `75.25%` | `56.66%` | `1.63%` | `61.09%` |
 | `Warp Ingest` | `57.50%` | `72.24%` | `42.94%` | `2.45%` | `21.50%` |
 | `LiteParse (no OCR)` | `42.4%` | `70.0%` | `38.5%` | `1.8%` | `31.8%` |
@@ -194,8 +195,9 @@ flowchart LR
 ### CLI, MCP & Pluggable Tier-1 Escalation
 
 ```bash
-bloodread report.pdf          # Markdown to stdout (also .docx .xlsx .pptx .epub .html .csv .tsv)
-bloodread --json report.pdf   # Canonical JSON AST (confidence, flags, HTML colspan/rowspan)
+bloodread report.pdf          # Clean Markdown to stdout (also .docx .xlsx .pptx .epub .html .csv .tsv)
+bloodread --styles report.pdf # Opt-in inline **bold** and *italic* Markdown
+bloodread --json report.pdf   # Canonical JSON AST (100% bbox [x0,y0,x1,y1], confidence, flags, HTML spans)
 bloodread --mcp               # Stdio JSON-RPC 2.0 MCP server
 
 # Escalate ONLY flagged pages to any OCR CLI or OpenAI-compatible VLM:
@@ -280,4 +282,5 @@ python bench/generate_charts.py
 | `v0.2.0` | `/CropBox` clipping, `gap_factor=0.58`, X-overlap caption split, chart reject, bold headings, un-ruled headers | `0.8165 → 0.8618` (`NID 0.9098`, `TEDS 0.7382`) |
 | `v0.2.1` | Removed English drop-cap list; added lone-bullet merge, `[RFCxxxx]` guard, 2-tier `TJ` split | 400p holdout `sim_pymupdf 0.880 → 0.882`, `0.8605` (`#6/16`) |
 | `v0.2.2` | `any_out` fast-check before `/CropBox` clone, short-label space restoration | LLaMA allocs `30.9K → 28.2K` (`-8.7%`), `0.8606` (`#6/16`) |
-| **`v0.3.0`** | **Universal `colspan`/`rowspan` HTML tables (PDF/HTML/DOCX/PPTX), Tier-1 wrapper, bindings, CI/CD, 1,220-PDF `pdf_oxide`-style showdown, `ParseBench v1`, fair `markitdown[all]` 114-file bench** | **`#1` Segment 2 on speed (`5.88×` faster vs warm `pdf_oxide`, `1,101/1,220` wins) & born-digital accuracy; `#5/16` globally (`0.860897`, `0.666s`)** |
+| `v0.3.0` | Universal `colspan`/`rowspan` HTML tables (PDF/HTML/DOCX/PPTX), Tier-1 wrapper, bindings, CI/CD, 1,220-PDF `pdf_oxide`-style showdown, `ParseBench v1`, fair `markitdown[all]` 114-file bench | `#1` Segment 2 on speed (`5.88×` faster vs warm `pdf_oxide`, `1,101/1,220` wins) & born-digital accuracy; `#5/16` globally (`0.860897`, `0.666s`) |
+| **`v0.4.0`** | **100% per-block JSON `bbox` (`2,916/2,916`), font italic detection + opt-in `--styles` (`**bold**`/`*italic*`), `VERSION` sync** | **ODL bit-exact `0.860897` (`#5/16`), peak RSS `8.77 / 8.90 MB`, 400p holdout `841.8 ms` (`0.872`), `ParseBench v1` Formatting `18.30% → 23.82%` (`is_italic 0.31% → 21.47%`, `is_bold 17.21% → 26.08%`)** |

@@ -18,8 +18,14 @@ pub struct Block {
     pub kind: BlockKind,
     pub level: u8,
     pub text: str,
+    pub styled: str,
     pub rows: Vec<Vec<str>>,
     pub html: str,
+    pub has_bbox: bool,
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
 }
 
 pub struct Page {
@@ -68,31 +74,45 @@ pub fn bytes_take_trimmed_str(mut b: std.bytes.Bytes) -> str {
 }
 
 pub fn block_heading(level: u8, text: str) -> Block {
-    Block { kind: .Heading, level: level, text: text.clone(), rows: [], html: "" }
+    Block { kind: .Heading, level: level, text: text.clone(), styled: "", rows: [], html: "", has_bbox: false, x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0 }
 }
 
 pub fn block_paragraph(text: str) -> Block {
-    Block { kind: .Paragraph, level: 0, text: text.clone(), rows: [], html: "" }
+    Block { kind: .Paragraph, level: 0, text: text.clone(), styled: "", rows: [], html: "", has_bbox: false, x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0 }
 }
 
 pub fn block_list_item(level: u8, text: str) -> Block {
-    Block { kind: .ListItem, level: level, text: text.clone(), rows: [], html: "" }
+    Block { kind: .ListItem, level: level, text: text.clone(), styled: "", rows: [], html: "", has_bbox: false, x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0 }
 }
 
 pub fn block_code(text: str) -> Block {
-    Block { kind: .Code, level: 0, text: text.clone(), rows: [], html: "" }
+    Block { kind: .Code, level: 0, text: text.clone(), styled: "", rows: [], html: "", has_bbox: false, x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0 }
 }
 
 pub fn block_quote(text: str) -> Block {
-    Block { kind: .Quote, level: 0, text: text.clone(), rows: [], html: "" }
+    Block { kind: .Quote, level: 0, text: text.clone(), styled: "", rows: [], html: "", has_bbox: false, x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0 }
 }
 
 pub fn block_table(move rows: Vec<Vec<str>>) -> Block {
-    Block { kind: .Table, level: 0, text: "", rows: move rows, html: "" }
+    Block { kind: .Table, level: 0, text: "", styled: "", rows: move rows, html: "", has_bbox: false, x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0 }
 }
 
 pub fn block_table_html(move rows: Vec<Vec<str>>, html: str) -> Block {
-    Block { kind: .Table, level: 0, text: "", rows: move rows, html: html.clone() }
+    Block { kind: .Table, level: 0, text: "", styled: "", rows: move rows, html: html.clone(), has_bbox: false, x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0 }
+}
+
+pub fn with_bbox(move b: Block, x0: f64, y0: f64, x1: f64, y1: f64) -> Block {
+    b.has_bbox = true
+    b.x0 = x0
+    b.y0 = y0
+    b.x1 = x1
+    b.y1 = y1
+    move b
+}
+
+pub fn with_styled(move b: Block, styled: str) -> Block {
+    b.styled = styled.clone()
+    move b
 }
 
 pub fn block_kind_name(k: BlockKind) -> str {

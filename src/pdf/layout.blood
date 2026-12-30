@@ -15,7 +15,31 @@ pub struct LayoutLine {
     pub y1: f64,
     pub font_size: f64,
     pub is_bold: bool,
+    pub is_italic: bool,
     pub text: str,
+    pub styled: str,
+}
+
+fn push_styled_span(mut sbuf: std.bytes.Bytes, txt: str, bold: bool, italic: bool) {
+    let t = txt.trim()
+    if t.is_empty() {
+        return
+    }
+    if bold && italic {
+        sbuf.push_str("***")
+        sbuf.push_str(t)
+        sbuf.push_str("***")
+    } else if bold {
+        sbuf.push_str("**")
+        sbuf.push_str(t)
+        sbuf.push_str("**")
+    } else if italic {
+        sbuf.push_byte('*')
+        sbuf.push_str(t)
+        sbuf.push_byte('*')
+    } else {
+        sbuf.push_str(t)
+    }
 }
 
 fn f64_abs(x: f64) -> f64 {
@@ -30,7 +54,9 @@ fn clone_line(l: LayoutLine) -> LayoutLine {
         y1: l.y1,
         font_size: l.font_size,
         is_bold: l.is_bold,
+        is_italic: l.is_italic,
         text: l.text.clone(),
+        styled: l.styled.clone(),
     }
 }
 
@@ -77,8 +103,14 @@ pub fn group_spans_to_lines_with_gap(spans: [TextSpan], gap_factor: f64, snap_in
     let ly1 = cur.y1
     let lfs = cur.font_size
     let lbold_chars: u64 = if cur.is_bold { cur.text.trim().len() } else { 0 }
+    let lital_chars: u64 = if cur.is_italic { cur.text.trim().len() } else { 0 }
     let ltot_chars: u64 = cur.text.trim().len()
+    let sbuf = std.bytes.Bytes.new()
+    let l_has_style: bool = cur.is_bold || cur.is_italic
     buf.push_str(cur.text)
+    if snap_inline {
+        push_styled_span(mut sbuf, cur.text, cur.is_bold, cur.is_italic)
+    }
 
     for fi in 1..flat.len() {
         let s = spans[flat[fi]]
@@ -102,8 +134,15 @@ pub fn group_spans_to_lines_with_gap(spans: [TextSpan], gap_factor: f64, snap_in
             let punct_no_space = s.text.starts_with(".") || s.text.starts_with(",") || s.text.starts_with(")") || s.text.starts_with("]") || s.text.starts_with(";") || s.text.starts_with(":")
             if need_space && !punct_no_space {
                 buf.push_byte(' ')
+                if snap_inline && !sbuf.is_empty() {
+                    sbuf.push_byte(' ')
+                }
             }
             buf.push_str(s.text)
+            if snap_inline {
+                if s.is_bold || s.is_italic { l_has_style = true }
+                push_styled_span(mut sbuf, s.text, s.is_bold, s.is_italic)
+            }
             if s.x1 > lx1 { lx1 = s.x1 }
             if s.y1 > ly1 { ly1 = s.y1 }
             if s.x0 < lx0 { lx0 = s.x0 }
@@ -123,11 +162,14 @@ pub fn group_spans_to_lines_with_gap(spans: [TextSpan], gap_factor: f64, snap_in
             let scl = s.text.trim().len()
             ltot_chars += scl
             if s.is_bold { lbold_chars += scl }
+            if s.is_italic { lital_chars += scl }
         } else {
             let t = bytes_take_trimmed_str(mut buf)
+            let st = if snap_inline && l_has_style { bytes_take_trimmed_str(mut sbuf) } else { sbuf.clear(); "" }
             if !t.is_empty() {
                 let maj_bold = ltot_chars > 0 && lbold_chars * 10 >= ltot_chars * 8
-                lines.push(LayoutLine { x0: lx0, y0: ly0, x1: lx1, y1: ly1, font_size: lfs, is_bold: maj_bold, text: move t })
+                let maj_ital = ltot_chars > 0 && lital_chars * 10 >= ltot_chars * 8
+                lines.push(LayoutLine { x0: lx0, y0: ly0, x1: lx1, y1: ly1, font_size: lfs, is_bold: maj_bold, is_italic: maj_ital, text: move t, styled: move st })
             }
             lx0 = s.x0
             ly0 = s.y0
@@ -137,13 +179,20 @@ pub fn group_spans_to_lines_with_gap(spans: [TextSpan], gap_factor: f64, snap_in
             let scl = s.text.trim().len()
             ltot_chars = scl
             lbold_chars = if s.is_bold { scl } else { 0 }
+            lital_chars = if s.is_italic { scl } else { 0 }
+            l_has_style = s.is_bold || s.is_italic
             buf.push_str(s.text)
+            if snap_inline {
+                push_styled_span(mut sbuf, s.text, s.is_bold, s.is_italic)
+            }
         }
     }
     let last_t = bytes_take_trimmed_str(mut buf)
+    let last_st = if snap_inline && l_has_style { bytes_take_trimmed_str(mut sbuf) } else { sbuf.clear(); "" }
     if !last_t.is_empty() {
         let maj_bold = ltot_chars > 0 && lbold_chars * 10 >= ltot_chars * 8
-        lines.push(LayoutLine { x0: lx0, y0: ly0, x1: lx1, y1: ly1, font_size: lfs, is_bold: maj_bold, text: move last_t })
+        let maj_ital = ltot_chars > 0 && lital_chars * 10 >= ltot_chars * 8
+        lines.push(LayoutLine { x0: lx0, y0: ly0, x1: lx1, y1: ly1, font_size: lfs, is_bold: maj_bold, is_italic: maj_ital, text: move last_t, styled: move last_st })
     }
     lines
 }
@@ -603,7 +652,7 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan], 
                 if cx >= bx0 - 6.0 && cx <= bx1 + 6.0 && cy >= by0 - 2.0 && cy <= by1 + 2.0 {
                     band_spans.push(TextSpan {
                         x0: sp.x0, y0: sp.y0, x1: sp.x1, y1: sp.y1,
-                        font_size: sp.font_size, is_bold: sp.is_bold, rotated: false, text: sp.text.clone(),
+                        font_size: sp.font_size, is_bold: sp.is_bold, is_italic: sp.is_italic, rotated: false, text: sp.text.clone(),
                     })
                 }
             }
@@ -681,7 +730,7 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan], 
                             if cy > by1 + 1.0 && cy <= hdr_y_max && cx >= bx0 - 6.0 && cx <= bx1 + 6.0 {
                                 hdr_spans.push(TextSpan {
                                     x0: sp.x0, y0: sp.y0, x1: sp.x1, y1: sp.y1,
-                                    font_size: sp.font_size, is_bold: sp.is_bold, rotated: false, text: sp.text.clone(),
+                                    font_size: sp.font_size, is_bold: sp.is_bold, is_italic: sp.is_italic, rotated: false, text: sp.text.clone(),
                                 })
                             }
                         }
@@ -791,7 +840,7 @@ fn extract_tables(rules: [RuleSeg], lines: [LayoutLine], raw_spans: [TextSpan], 
                                 if cy > by1 + 1.0 && cy <= hdr_y_max && cx >= bx0 - 6.0 && cx <= bx1 + 6.0 {
                                     hdr_spans.push(TextSpan {
                                         x0: sp.x0, y0: sp.y0, x1: sp.x1, y1: sp.y1,
-                                        font_size: sp.font_size, is_bold: sp.is_bold, rotated: false, text: sp.text.clone(),
+                                        font_size: sp.font_size, is_bold: sp.is_bold, is_italic: sp.is_italic, rotated: false, text: sp.text.clone(),
                                     })
                                 }
                             }
@@ -971,7 +1020,7 @@ fn detect_borderless_tables(
         if !blocked {
             free_spans.push(TextSpan {
                 x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y1,
-                font_size: s.font_size, is_bold: s.is_bold, rotated: false, text: s.text.clone(),
+                font_size: s.font_size, is_bold: s.is_bold, is_italic: s.is_italic, rotated: false, text: s.text.clone(),
             })
         }
     }
@@ -1526,8 +1575,14 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
 
         let para_buf = std.bytes.Bytes.new()
         para_buf.reserve(256)
+        let s_para_buf = std.bytes.Bytes.new()
+        let para_has_style: bool = false
         let para_y: f64 = 0.0
         let para_x0: f64 = 0.0
+        let para_bx0: f64 = 0.0
+        let para_by0: f64 = 0.0
+        let para_bx1: f64 = 0.0
+        let para_by1: f64 = 0.0
         let para_fs: f64 = body_fs
         let has_para: bool = false
         let last_h_lvl: u8 = 0
@@ -1537,13 +1592,17 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
 
         for oi in 0..ordered.len() {
             let l = body_lines[ordered[oi]]
+            let l_styled = if l.styled.is_empty() { l.text } else { l.styled }
             for ti in 0..tables.len() {
                 if !inserted_tables[ti] && tables[ti].y1 >= l.y0 {
                     if has_para {
-                        blocks.push(block_paragraph(bytes_take_str(mut para_buf)))
+                        let pb = with_bbox(block_paragraph(bytes_take_str(mut para_buf)), para_bx0, para_by0, para_bx1, para_by1)
+                        let pst = if para_has_style { bytes_take_str(mut s_para_buf) } else { s_para_buf.clear(); "" }
+                        blocks.push(if !pst.is_empty() { with_styled(pb, pst) } else { pb })
                         has_para = false
+                        para_has_style = false
                     }
-                    blocks.push(block_table_html(tables[ti].rows.clone(), tables[ti].html))
+                    blocks.push(with_bbox(block_table_html(tables[ti].rows.clone(), tables[ti].html), tables[ti].x0, tables[ti].y0, tables[ti].x1, tables[ti].y1))
                     inserted_tables[ti] = true
                     has_last_h = false
                 }
@@ -1573,15 +1632,21 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
             let is_heading = !is_dropcap_line && bullet_opt.is_none() && !reject_sent && !(is_caption && ratio < 1.35) && (ratio >= 1.16 || is_bold_heading || is_sub)
             if bullet_opt is .Some(item_text) {
                 if has_para {
-                    blocks.push(block_paragraph(bytes_take_str(mut para_buf)))
+                    let pb = with_bbox(block_paragraph(bytes_take_str(mut para_buf)), para_bx0, para_by0, para_bx1, para_by1)
+                    let pst = if para_has_style { bytes_take_str(mut s_para_buf) } else { s_para_buf.clear(); "" }
+                    blocks.push(if !pst.is_empty() { with_styled(pb, pst) } else { pb })
                     has_para = false
+                    para_has_style = false
                 }
-                blocks.push(block_list_item(0, item_text))
+                blocks.push(with_bbox(block_list_item(0, item_text), l.x0, l.y0, l.x1, l.y1))
                 has_last_h = false
             } else if is_heading {
                 if has_para {
-                    blocks.push(block_paragraph(bytes_take_str(mut para_buf)))
+                    let pb = with_bbox(block_paragraph(bytes_take_str(mut para_buf)), para_bx0, para_by0, para_bx1, para_by1)
+                    let pst = if para_has_style { bytes_take_str(mut s_para_buf) } else { s_para_buf.clear(); "" }
+                    blocks.push(if !pst.is_empty() { with_styled(pb, pst) } else { pb })
                     has_para = false
+                    para_has_style = false
                 }
                 let lvl: u8 = if ratio >= 1.65 { 1 } else if ratio >= 1.30 { 2 } else if is_sub && ratio < 1.15 { 4 } else { 3 }
                 // Merge wrapped multi-line headings sharing the same level, size, and tight leading.
@@ -1590,9 +1655,13 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
                     let prev_i = blocks.len() - 1
                     let prev_t = blocks[prev_i].text.clone()
                     blocks[prev_i].text = "$prev_t ${l.text}"
+                    if l.x0 < blocks[prev_i].x0 { blocks[prev_i].x0 = l.x0 }
+                    if l.y0 < blocks[prev_i].y0 { blocks[prev_i].y0 = l.y0 }
+                    if l.x1 > blocks[prev_i].x1 { blocks[prev_i].x1 = l.x1 }
+                    if l.y1 > blocks[prev_i].y1 { blocks[prev_i].y1 = l.y1 }
                     last_h_y = l.y0
                 } else {
-                    blocks.push(block_heading(lvl, l.text))
+                    blocks.push(with_bbox(block_heading(lvl, l.text), l.x0, l.y0, l.x1, l.y1))
                     last_h_lvl = lvl
                     last_h_y = l.y0
                     last_h_fs = l.font_size
@@ -1608,37 +1677,67 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
                 let is_lone_tiny = l.text.len() <= 2 && l.font_size < body_fs * 0.92
                 if has_para && is_orphan_punct {
                     para_buf.push_str(l.text)
+                    s_para_buf.push_str(l.text)
+                    if l.x1 > para_bx1 { para_bx1 = l.x1 }
+                    if l.y0 < para_by0 { para_by0 = l.y0 }
                 } else if has_para && is_lone_tiny && (same_col || (gap_y >= 0.0 - body_fs * 0.8 && gap_y <= body_fs * 0.65)) {
                     para_buf.push_str(l.text)
+                    s_para_buf.push_str(l_styled)
+                    if !l.styled.is_empty() { para_has_style = true }
+                    if l.x1 > para_bx1 { para_bx1 = l.x1 }
+                    if l.y0 < para_by0 { para_by0 = l.y0 }
                 } else if has_para && same_col && gap_y > 0.0 && gap_y <= para_fs * 1.65 && f64_abs(l.font_size - para_fs) <= 1.2 {
                     if para_buf.len() >= 2 && para_buf.byte(para_buf.len() - 1) == '-' && para_buf.byte(para_buf.len() - 2) != ' ' {
                         let keep_len = para_buf.len() - 1
                         let prev_s = bytes_take_str(mut para_buf)
                         para_buf.push_bytes(prev_s[0..keep_len])
+                        if s_para_buf.len() >= 2 && s_para_buf.byte(s_para_buf.len() - 1) == '-' && s_para_buf.byte(s_para_buf.len() - 2) != ' ' {
+                            let sk = s_para_buf.len() - 1
+                            let sprev = bytes_take_str(mut s_para_buf)
+                            s_para_buf.push_bytes(sprev[0..sk])
+                        }
                     } else {
                         para_buf.push_byte(' ')
+                        s_para_buf.push_byte(' ')
                     }
                     para_buf.push_str(l.text)
+                    s_para_buf.push_str(l_styled)
+                    if !l.styled.is_empty() { para_has_style = true }
+                    if l.x0 < para_bx0 { para_bx0 = l.x0 }
+                    if l.y0 < para_by0 { para_by0 = l.y0 }
+                    if l.x1 > para_bx1 { para_bx1 = l.x1 }
+                    if l.y1 > para_by1 { para_by1 = l.y1 }
                     para_y = l.y0
                 } else {
                     if has_para {
-                        blocks.push(block_paragraph(bytes_take_str(mut para_buf)))
+                        let pb = with_bbox(block_paragraph(bytes_take_str(mut para_buf)), para_bx0, para_by0, para_bx1, para_by1)
+                        let pst = if para_has_style { bytes_take_str(mut s_para_buf) } else { s_para_buf.clear(); "" }
+                        blocks.push(if !pst.is_empty() { with_styled(pb, pst) } else { pb })
                     }
                     para_buf.clear()
+                    s_para_buf.clear()
                     para_buf.push_str(l.text)
+                    s_para_buf.push_str(l_styled)
+                    para_has_style = !l.styled.is_empty()
                     para_y = l.y0
                     para_x0 = l.x0
+                    para_bx0 = l.x0
+                    para_by0 = l.y0
+                    para_bx1 = l.x1
+                    para_by1 = l.y1
                     para_fs = l.font_size
                     has_para = true
                 }
             }
         }
         if has_para {
-            blocks.push(block_paragraph(bytes_take_str(mut para_buf)))
+            let pb = with_bbox(block_paragraph(bytes_take_str(mut para_buf)), para_bx0, para_by0, para_bx1, para_by1)
+            let pst = if para_has_style { bytes_take_str(mut s_para_buf) } else { s_para_buf.clear(); "" }
+            blocks.push(if !pst.is_empty() { with_styled(pb, pst) } else { pb })
         }
         for ti in 0..tables.len() {
             if !inserted_tables[ti] {
-                blocks.push(block_table_html(tables[ti].rows.clone(), tables[ti].html))
+                blocks.push(with_bbox(block_table_html(tables[ti].rows.clone(), tables[ti].html), tables[ti].x0, tables[ti].y0, tables[ti].x1, tables[ti].y1))
             }
         }
 

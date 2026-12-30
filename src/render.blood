@@ -136,7 +136,27 @@ fn push_md_table(mut out: std.bytes.Bytes, rows: Vec<Vec<str>>) {
     }
 }
 
+fn push_f64_1(mut out: std.bytes.Bytes, v: f64) {
+    let neg = v < 0.0
+    let av = if neg { 0.0 - v } else { v }
+    let scaled: u64 = (av * 10.0 + 0.5).to_u64()
+    if neg && scaled > 0 {
+        out.push_byte('-')
+    }
+    let whole = scaled / 10
+    let frac = scaled % 10
+    out.push_u64(whole)
+    if frac > 0 {
+        out.push_byte('.')
+        out.push_u64(frac)
+    }
+}
+
 pub fn to_markdown(doc: Document) -> str {
+    to_markdown_opts(doc, false)
+}
+
+pub fn to_markdown_opts(doc: Document, styles: bool) -> str {
     let out = std.bytes.Bytes.new()
     out.reserve(doc.pages.len() * 2048 + 256)
     let page_count: u64 = doc.pages.len()
@@ -154,6 +174,7 @@ pub fn to_markdown(doc: Document) -> str {
             if wrote_any {
                 out.push_byte('\n')
             }
+            let body_txt = if styles && !blk.styled.is_empty() { blk.styled } else { blk.text }
             match blk.kind {
                 .Heading => {
                     let lvl: u64 = blk.level.to_u64()
@@ -166,7 +187,7 @@ pub fn to_markdown(doc: Document) -> str {
                     out.push_byte('\n')
                 },
                 .Paragraph => {
-                    out.push_str(blk.text)
+                    out.push_str(body_txt)
                     out.push_byte('\n')
                 },
                 .ListItem => {
@@ -175,7 +196,7 @@ pub fn to_markdown(doc: Document) -> str {
                         out.push_str("  ")
                     }
                     out.push_str("- ")
-                    out.push_str(blk.text)
+                    out.push_str(body_txt)
                     out.push_byte('\n')
                 },
                 .Table => {
@@ -196,7 +217,7 @@ pub fn to_markdown(doc: Document) -> str {
                 },
                 .Quote => {
                     out.push_str("> ")
-                    out.push_str(blk.text)
+                    out.push_str(body_txt)
                     out.push_byte('\n')
                 },
                 .RawFallback => {
@@ -280,6 +301,17 @@ pub fn to_json(doc: Document) -> str {
             push_json_str(mut out, block_kind_name(blk.kind))
             out.push_str(",\"level\":")
             out.push_u64(blk.level.to_u64())
+            if blk.has_bbox {
+                out.push_str(",\"bbox\":[")
+                push_f64_1(mut out, blk.x0)
+                out.push_byte(',')
+                push_f64_1(mut out, blk.y0)
+                out.push_byte(',')
+                push_f64_1(mut out, blk.x1)
+                out.push_byte(',')
+                push_f64_1(mut out, blk.y1)
+                out.push_byte(']')
+            }
             if blk.kind == .Table {
                 out.push_str(",\"rows\":[")
                 for r in 0..blk.rows.len() {
