@@ -621,10 +621,17 @@ fn parse_xlsx_sheet_names(xml: [u8]) -> Map<u64, str> {
     names
 }
 
+const MAX_XLSX_COLS: u64 = 1024
+const MAX_XLSX_CELLS: u64 = 200000
+
 fn parse_xlsx_sheet(xml: [u8], shared: [str], page_num: u64, sheet_name: str) -> Page {
     let cur = xml_cursor_new()
-    let rows: Vec<Vec<str>> = []
-    let row: Vec<str> = []
+    // Store sparse (col_idx, text) pairs per row so a cell at column XFD (16,383)
+    // never explodes memory or output with 16,383 empty strings per row!
+    let sparse_rows: Vec<Vec<(u64, str)>> = []
+    let srow: Vec<(u64, str)> = []
+    let total_cells: u64 = 0
+    let truncated: bool = false
     let buf = std.bytes.Bytes.new()
     let in_row: bool = false
     let in_cell: bool = false
@@ -634,6 +641,7 @@ fn parse_xlsx_sheet(xml: [u8], shared: [str], page_num: u64, sheet_name: str) ->
     let cell_type_inline: bool = false
     let cell_type_bool: bool = false
     let col_idx: u64 = 0
+    let next_col: u64 = 0
 
     loop {
         let tok = xml_next(xml, mut cur)
@@ -644,8 +652,9 @@ fn parse_xlsx_sheet(xml: [u8], shared: [str], page_num: u64, sheet_name: str) ->
         if tok.kind == .StartTag || tok.kind == .EmptyTag {
             if bytes_eq(lname, "row") {
                 in_row = true
-                row = []
+                srow = []
                 col_idx = 0
+                next_col = 0
             } else if bytes_eq(lname, "c") && in_row {
                 in_cell = true
                 buf.clear()
@@ -655,8 +664,9 @@ fn parse_xlsx_sheet(xml: [u8], shared: [str], page_num: u64, sheet_name: str) ->
                 if xml_attr(xml, tok, "r") is .Some((vs, ve)) {
                     col_idx = col_letters_to_index(xml[vs..ve])
                 } else {
-                    col_idx = row.len()
+                    col_idx = next_col
                 }
+                next_col = col_idx + 1
                 if xml_attr(xml, tok, "t") is .Some((vs, ve)) {
                     let t = xml[vs..ve]
                     if bytes_eq(t, "s") {
@@ -695,25 +705,67 @@ fn parse_xlsx_sheet(xml: [u8], shared: [str], page_num: u64, sheet_name: str) ->
                     bytes_take_str(mut buf)
                 }
                 buf.clear()
-                if row.len() < col_idx {
-                    let need: u64 = col_idx - row.len()
-                    row.reserve(need)
-                    for _ in 0..need {
-                        row.push("")
+                if !text.is_empty() {
+                    if total_cells < MAX_XLSX_CELLS {
+                        srow.push((col_idx, move text))
+                        total_cells += 1
+                    } else {
+                        truncated = true
                     }
                 }
-                row.push(move text)
                 in_cell = false
                 in_val = false
                 in_inline_t = false
             } else if bytes_eq(lname, "row") && in_row {
-                if !row.is_empty() {
-                    rows.push(std.mem.replace(mut row, []))
+                if !srow.is_empty() {
+                    sparse_rows.push(std.mem.replace(mut srow, []))
                 }
                 in_row = false
             }
         } else if tok.kind == .Text && (in_val || in_inline_t) {
             push_xml_unescaped(mut buf, xml[tok.name_start..tok.name_end])
+        }
+    }
+
+    // Collect only populated column indices (sorted, unique, capped at MAX_XLSX_COLS).
+    let used_cols_set: Set<u64> = Set.new()
+    let used_cols: Vec<u64> = []
+    for r in 0..sparse_rows.len() {
+        let sr = sparse_rows[r]
+        for k in 0..sr.len() {
+            let c = sr[k].0
+            if !used_cols_set.contains(c) {
+                used_cols_set.insert(c)
+                used_cols.push(c)
+            }
+        }
+    }
+    used_cols.sort_by { a, b =>
+        if a < b { .Less } else if a > b { .Greater } else { .Equal }
+    }
+    if used_cols.len() > MAX_XLSX_COLS {
+        truncated = true
+    }
+    let keep_cols = if used_cols.len() < MAX_XLSX_COLS { used_cols.len() } else { MAX_XLSX_COLS }
+    let col_pos: Map<u64, u64> = Map.new()
+    for ci in 0..keep_cols {
+        col_pos.insert(used_cols[ci], ci)
+    }
+    let rows: Vec<Vec<str>> = Vec.with_capacity<Vec<str>>(sparse_rows.len())
+    if keep_cols > 0 {
+        // Bound dense rectangular matrix cells by MAX_XLSX_CELLS as well.
+        let max_dense_rows = if keep_cols > 0 { MAX_XLSX_CELLS / keep_cols } else { 0 }
+        let out_n = if sparse_rows.len() <= max_dense_rows { sparse_rows.len() } else { truncated = true; max_dense_rows }
+        for r in 0..out_n {
+            let sr = sparse_rows[r]
+            let dense: Vec<str> = Vec.with_capacity<str>(keep_cols)
+            for _ in 0..keep_cols { dense.push("") }
+            for k in 0..sr.len() {
+                if col_pos.lookup(sr[k].0) is .Some(di) {
+                    dense[di] = sr[k].1.clone()
+                }
+            }
+            rows.push(move dense)
         }
     }
 
@@ -724,7 +776,13 @@ fn parse_xlsx_sheet(xml: [u8], shared: [str], page_num: u64, sheet_name: str) ->
     if !rows.is_empty() {
         blocks.push(block_table(move rows))
     }
-    Page { index: page_num, confidence: 100, blocks: move blocks, flags: [] }
+    let flags: Vec<str> = []
+    let conf: u8 = 100
+    if truncated {
+        flags.push("truncated")
+        conf = 70
+    }
+    Page { index: page_num, confidence: conf, blocks: move blocks, flags: move flags }
 }
 
 pub fn parse_xlsx(data: [u8], source: str) -> Document fails { ReadError } {

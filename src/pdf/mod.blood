@@ -104,6 +104,21 @@ fn load_font(data: [u8], mut doc: PdfDoc, font_obj_num: u64, font_name: str, mut
     if pdf_dict_get(fbytes, ro.start, "ToUnicode") is .Some(tusp) {
         tu_ref = pdf_as_ref(fbytes, tusp)
     }
+    // Detect Type0 / Identity-H / Identity-V CID fonts lacking /ToUnicode —
+    // without a CMap, decoded bytes are raw glyph IDs (e.g. garbled CJK).
+    let is_cid_font: bool = false
+    if pdf_dict_get(fbytes, ro.start, "Subtype") is .Some(stsp) {
+        let st = fbytes[stsp.start..stsp.end]
+        if bytes_eq(st, "/Type0") {
+            is_cid_font = true
+        }
+    }
+    if pdf_dict_get(fbytes, ro.start, "Encoding") is .Some(esp0) {
+        let ev = fbytes[esp0.start..esp0.end]
+        if find_bytes(ev, "Identity-H", 0, ev.len()).is_some() || find_bytes(ev, "Identity-V", 0, ev.len()).is_some() {
+            is_cid_font = true
+        }
+    }
     // Load indirect /Widths array if present (used by most LaTeX/Type1/TrueType PDFs!).
     if widths_ref is .Some(wr) {
         if pdf_resolve(data, mut doc, wr, mut scratch) is .Some(wro) {
@@ -156,6 +171,9 @@ fn load_font(data: [u8], mut doc: PdfDoc, font_obj_num: u64, font_name: str, mut
                 }
             }
         }
+    }
+    if is_cid_font && !info.cmap.has_tounicode {
+        info.unmapped_cid = true
     }
     info
 }
@@ -481,6 +499,10 @@ fn run_stream_with_xobjects(
 pub fn parse_pdf(data: [u8], source: str) -> Document fails { ReadError } {
     let scratch = std.compress.deflate.InflateScratch.new()
     let doc = pdf_open(data, mut scratch)?
+    if doc.encrypted {
+        let pages: Vec<Page> = [Page { index: 1, confidence: 0, blocks: [], flags: ["encrypted"] }]
+        return Document { source: source.clone(), format: "pdf", pages: move pages }
+    }
     let root_id = doc.root_obj
     let .Some(cat) = pdf_resolve(data, mut doc, root_id, mut scratch) else {
         fail .Malformed
@@ -508,6 +530,8 @@ pub fn parse_pdf(data: [u8], source: str) -> Document fails { ReadError } {
             image_count: 0,
             char_count: 0,
             garbled_count: 0,
+            unmapped_chars: 0,
+            unsupported_filter: false,
         }
         let content_refs: Vec<u64> = []
         let res_ref: Option<u64> = spec.inh_res_ref
@@ -559,6 +583,10 @@ pub fn parse_pdf(data: [u8], source: str) -> Document fails { ReadError } {
             if pdf_resolve(data, mut doc, expanded_refs[0], mut scratch) is .Some(cro) {
                 if !cro.in_stm {
                     pdf_decode_stream(data, cro.start, mut scratch, mut stream_buf) catch {
+                        ReadError.UnsupportedFormat => {
+                            raw.unsupported_filter = true
+                            stream_buf.clear()
+                        },
                         _ => stream_buf.clear(),
                     }
                     if !stream_buf.is_empty() {
@@ -572,6 +600,10 @@ pub fn parse_pdf(data: [u8], source: str) -> Document fails { ReadError } {
                 if pdf_resolve(data, mut doc, expanded_refs[k], mut scratch) is .Some(cro) {
                     if !cro.in_stm {
                         pdf_decode_stream(data, cro.start, mut scratch, mut stream_buf) catch {
+                            ReadError.UnsupportedFormat => {
+                                raw.unsupported_filter = true
+                                continue
+                            },
                             _ => continue,
                         }
                         page_buf.reserve(stream_buf.len() + 1)

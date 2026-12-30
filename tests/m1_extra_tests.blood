@@ -81,3 +81,15 @@ test "mcp server handles initialize list and tool calls via MemFs" {
         assert bad_r.contains("-32601")
     }
 }
+
+test "xlsx sparse far-right column XFD stays compact" {
+    let s1 = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Key</t></is></c><c r=\"XFD1\" t=\"inlineStr\"><is><t>Val</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>alpha</t></is></c><c r=\"XFD2\" t=\"inlineStr\"><is><t>42</t></is></c></row></sheetData></worksheet>"
+    let archive = build_zip([
+        TestFile { name: "xl/worksheets/sheet1.xml", body: s1, compress: true },
+    ])
+    let doc = parse_bytes(archive, "sparse_xfd.xlsx")?
+    let md = to_markdown(doc)
+    assert md.contains("| Key | Val |\n")
+    assert md.contains("| alpha | 42 |\n")
+    assert md.len() < 128
+}

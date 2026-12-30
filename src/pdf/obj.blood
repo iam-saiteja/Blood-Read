@@ -25,6 +25,7 @@ pub struct PdfDoc {
     pub objstm_cache: Map<u64, Vec<u8>>,
     pub objstm_index: Map<u64, Vec<(u64, u64)>>,
     pub repaired: bool,
+    pub encrypted: bool,
 }
 
 pub fn pdf_is_ws(c: u8) -> bool {
@@ -508,7 +509,179 @@ fn decode_ascii_hex(src: [u8], mut out: Vec<u8>) {
     }
 }
 
+// ASCII85Decode (used by default by ReportLab and many PostScript/PDF writers).
+// Handles ASCII whitespace, `z` -> 4 zero bytes, `~>` EOD, and partial trailing groups.
+fn decode_ascii85(src: [u8], mut out: Vec<u8>) fails { ReadError } {
+    out.clear()
+    let grp: [u64; 5] = [0; 5]
+    let g: u64 = 0
+    let i: u64 = 0
+    let n = src.len()
+    while i < n {
+        let c = src[i]
+        if pdf_is_ws(c) {
+            i += 1
+            continue
+        }
+        if c == '~' {
+            break
+        }
+        if c == 'z' {
+            if g != 0 { fail .Malformed }
+            if out.len() + 4 > PDF_MAX_STREAM_BYTES { fail .OutputTooLarge }
+            out.push(0); out.push(0); out.push(0); out.push(0)
+            i += 1
+            continue
+        }
+        if c < 33 || c > 117 {
+            i += 1
+            continue
+        }
+        grp[g] = (c - 33).to_u64()
+        g += 1
+        if g == 5 {
+            let val: u64 = grp[0] * 52200625 + grp[1] * 614125 + grp[2] * 7225 + grp[3] * 85 + grp[4]
+            if val > 0xFFFFFFFF { fail .Malformed }
+            if out.len() + 4 > PDF_MAX_STREAM_BYTES { fail .OutputTooLarge }
+            out.push(((val >> 24) & 0xFF).to_u8())
+            out.push(((val >> 16) & 0xFF).to_u8())
+            out.push(((val >> 8) & 0xFF).to_u8())
+            out.push((val & 0xFF).to_u8())
+            g = 0
+        }
+        i += 1
+    }
+    if g >= 2 {
+        for k in g..5 { grp[k] = 84 }
+        let val: u64 = grp[0] * 52200625 + grp[1] * 614125 + grp[2] * 7225 + grp[3] * 85 + grp[4]
+        let keep = g - 1
+        if out.len() + keep > PDF_MAX_STREAM_BYTES { fail .OutputTooLarge }
+        if keep >= 1 { out.push(((val >> 24) & 0xFF).to_u8()) }
+        if keep >= 2 { out.push(((val >> 16) & 0xFF).to_u8()) }
+        if keep >= 3 { out.push(((val >> 8) & 0xFF).to_u8()) }
+    }
+}
+
+// PDF MSB-first LZWDecode (9..12-bit codes, clear=256, EOD=257, EarlyChange=1 default).
+fn decode_lzw(src: [u8], early_change: bool, mut out: Vec<u8>) fails { ReadError } {
+    out.clear()
+    let dict: Vec<Vec<u8>> = Vec.with_capacity<Vec<u8>>(4096)
+    for b in 0..256 {
+        dict.push([b.to_u8()])
+    }
+    dict.push([]) // 256 clear
+    dict.push([]) // 257 eod
+    let bit_pos: u64 = 0
+    let total_bits: u64 = src.len() * 8
+    let code_bits: u64 = 9
+    let prev: Option<u64> = .None
+    let ec: u64 = if early_change { 1 } else { 0 }
+
+    loop {
+        if bit_pos + code_bits > total_bits { break }
+        let code: u64 = 0
+        for _ in 0..code_bits {
+            let byte_i = bit_pos >> 3
+            let shift = 7 - (bit_pos & 7)
+            let bit = ((src[byte_i].to_u64() >> shift) & 1)
+            code = (code << 1) | bit
+            bit_pos += 1
+        }
+        if code == 257 {
+            break
+        }
+        if code == 256 {
+            while dict.len() > 258 {
+                try { let _ = dict.pop()? } catch { std.NotFound { .. } => break }
+            }
+            code_bits = 9
+            prev = .None
+            continue
+        }
+        let entry: Vec<u8> = []
+        if code < dict.len() {
+            let src_e = dict[code]
+            entry.reserve(src_e.len())
+            for k in 0..src_e.len() { entry.push(src_e[k]) }
+        } else if code == dict.len() && prev is .Some(pc) && pc < dict.len() {
+            let src_p = dict[pc]
+            entry.reserve(src_p.len() + 1)
+            for k in 0..src_p.len() { entry.push(src_p[k]) }
+            if !src_p.is_empty() { entry.push(src_p[0]) }
+        } else {
+            fail .Malformed
+        }
+        if out.len() + entry.len() > PDF_MAX_STREAM_BYTES { fail .OutputTooLarge }
+        for k in 0..entry.len() { out.push(entry[k]) }
+        if prev is .Some(pc) && pc < dict.len() && dict.len() < 4096 && !entry.is_empty() {
+            let src_p = dict[pc]
+            let new_e: Vec<u8> = Vec.with_capacity<u8>(src_p.len() + 1)
+            for k in 0..src_p.len() { new_e.push(src_p[k]) }
+            new_e.push(entry[0])
+            dict.push(move new_e)
+            let next_sz = dict.len() + ec
+            if next_sz == 512 && code_bits < 10 { code_bits = 10 }
+            else if next_sz == 1024 && code_bits < 11 { code_bits = 11 }
+            else if next_sz == 2048 && code_bits < 12 { code_bits = 12 }
+        }
+        prev = .Some(code)
+    }
+}
+
+fn copy_vec_into(src: [u8], mut dst: Vec<u8>) {
+    dst.clear()
+    dst.reserve(src.len())
+    for i in 0..src.len() { dst.push(src[i]) }
+}
+
+fn apply_flate(
+    raw: [u8],
+    predictor: u64,
+    cols: u64,
+    colors: u64,
+    bpc: u64,
+    mut scratch: std.compress.deflate.InflateScratch,
+    mut out: Vec<u8>,
+) fails { ReadError } {
+    let opts = std.compress.deflate.Options {
+        max_out: PDF_MAX_STREAM_BYTES,
+        max_blocks: std.compress.deflate.DEFAULT_MAX_BLOCKS,
+        size_hint: if raw.len() * 3 < PDF_MAX_STREAM_BYTES { raw.len() * 3 } else { PDF_MAX_STREAM_BYTES },
+    }
+    if predictor >= 10 && predictor <= 15 {
+        scratch.reset()
+        let tmp: Vec<u8> = []
+        let _w = std.compress.deflate.inflate_zlib_with_scratch_into(raw, opts, mut scratch, mut tmp) catch {
+            std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
+            _ => {
+                scratch.reset()
+                tmp.clear()
+                std.compress.deflate.inflate_with_scratch_into(raw, opts, mut scratch, mut tmp) catch {
+                    std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
+                    _ => fail .Malformed,
+                }
+            }
+        }
+        unfilter_png(tmp, cols, bpc, colors, mut out)
+    } else {
+        scratch.reset()
+        out.clear()
+        let _w = std.compress.deflate.inflate_zlib_with_scratch_into(raw, opts, mut scratch, mut out) catch {
+            std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
+            _ => {
+                scratch.reset()
+                out.clear()
+                std.compress.deflate.inflate_with_scratch_into(raw, opts, mut scratch, mut out) catch {
+                    std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
+                    _ => fail .Malformed,
+                }
+            }
+        }
+    }
+}
+
 // Decode a stream starting at its dictionary `dict_start`, writing result into `out`.
+// Supports single /Filter name OR chained /Filter array (e.g. [/ASCII85Decode /FlateDecode]).
 pub fn pdf_decode_stream(
     data: [u8],
     dict_start: u64,
@@ -548,8 +721,6 @@ pub fn pdf_decode_stream(
             fail .Malformed
         }
         body_end = es
-        // Strip at most ONE PDF EOL marker preceding `endstream` — a greedy loop
-        // would corrupt valid zlib streams whose Adler-32 ends in 0x0A or 0x0D!
         if body_end > body_start && data[body_end - 1] == '\n' {
             body_end -= 1
             if body_end > body_start && data[body_end - 1] == '\r' {
@@ -560,39 +731,27 @@ pub fn pdf_decode_stream(
         }
     }
     let raw = data[body_start..body_end]
-    let is_flate: bool = false
-    let is_hex: bool = false
+    let filters: Vec<PdfSpan> = []
     if pdf_dict_get(data, dict_start, "Filter") is .Some(fsp) {
-        let fslice = data[fsp.start..fsp.end]
-        if find_bytes(fslice, "FlateDecode", 0, fslice.len()).is_some() || find_bytes(fslice, "/Fl", 0, fslice.len()).is_some() {
-            is_flate = true
-        } else if find_bytes(fslice, "ASCIIHexDecode", 0, fslice.len()).is_some() || find_bytes(fslice, "/AHx", 0, fslice.len()).is_some() {
-            is_hex = true
-        } else if find_bytes(fslice, "DCTDecode", 0, fslice.len()).is_some() || find_bytes(fslice, "JPXDecode", 0, fslice.len()).is_some() || find_bytes(fslice, "JBIG2Decode", 0, fslice.len()).is_some() || find_bytes(fslice, "CCITTFaxDecode", 0, fslice.len()).is_some() {
-            fail .UnsupportedFormat
+        if fsp.start < fsp.end && data[fsp.start] == '[' {
+            pdf_array_items_into(data, fsp, mut filters)
+        } else {
+            filters.push(fsp)
         }
     }
-    out.clear()
-    if is_hex {
-        decode_ascii_hex(raw, mut out)
-        return
-    }
-    if !is_flate {
+    if filters.is_empty() {
         if raw.len() > PDF_MAX_STREAM_BYTES {
             fail .OutputTooLarge
         }
-        out.reserve(raw.len())
-        for i in 0..raw.len() {
-            out.push(raw[i])
-        }
+        copy_vec_into(raw, mut out)
         return
     }
-    // Check /DecodeParms predictor FIRST so normal (predictor == 1) streams inflate
-    // directly into caller's reused `out` Vec with zero extra temporary allocation!
+    // Parse /DecodeParms (single dict).
     let predictor: u64 = 1
     let cols: u64 = 1
     let colors: u64 = 1
     let bpc: u64 = 8
+    let early_change: bool = true
     if pdf_dict_get(data, dict_start, "DecodeParms") is .Some(dp) {
         if dp.start < dp.end && data[dp.start] == '<' {
             if pdf_dict_get(data, dp.start, "Predictor") is .Some(ps) {
@@ -607,41 +766,50 @@ pub fn pdf_decode_stream(
             if pdf_dict_get(data, dp.start, "BitsPerComponent") is .Some(bs) {
                 if pdf_read_u64(data, bs.start) is .Some((v, _)) { bpc = v }
             }
-        }
-    }
-    let opts = std.compress.deflate.Options {
-        max_out: PDF_MAX_STREAM_BYTES,
-        max_blocks: std.compress.deflate.DEFAULT_MAX_BLOCKS,
-        size_hint: if raw.len() * 3 < PDF_MAX_STREAM_BYTES { raw.len() * 3 } else { PDF_MAX_STREAM_BYTES },
-    }
-    if predictor >= 10 && predictor <= 15 {
-        scratch.reset()
-        let tmp: Vec<u8> = []
-        let _w = std.compress.deflate.inflate_zlib_with_scratch_into(raw, opts, mut scratch, mut tmp) catch {
-            std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
-            _ => {
-                scratch.reset()
-                tmp.clear()
-                std.compress.deflate.inflate_with_scratch_into(raw, opts, mut scratch, mut tmp) catch {
-                    std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
-                    _ => fail .Malformed,
-                }
+            if pdf_dict_get(data, dp.start, "EarlyChange") is .Some(es) {
+                if pdf_read_u64(data, es.start) is .Some((v, _)) { early_change = v != 0 }
             }
         }
-        unfilter_png(tmp, cols, bpc, colors, mut out)
-    } else {
-        scratch.reset()
-        out.clear()
-        let _w = std.compress.deflate.inflate_zlib_with_scratch_into(raw, opts, mut scratch, mut out) catch {
-            std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
-            _ => {
-                scratch.reset()
-                out.clear()
-                std.compress.deflate.inflate_with_scratch_into(raw, opts, mut scratch, mut out) catch {
-                    std.compress.deflate.Error.OutputTooLarge => fail .OutputTooLarge,
-                    _ => fail .Malformed,
-                }
-            }
+    }
+    // Fast single-filter path avoids extra intermediate buffer copy.
+    if filters.len() == 1 {
+        let fnm = data[filters[0].start..filters[0].end]
+        if bytes_eq(fnm, "/FlateDecode") || bytes_eq(fnm, "/Fl") {
+            apply_flate(raw, predictor, cols, colors, bpc, mut scratch, mut out)?
+            return
+        } else if bytes_eq(fnm, "/ASCII85Decode") || bytes_eq(fnm, "/A85") {
+            decode_ascii85(raw, mut out)?
+            return
+        } else if bytes_eq(fnm, "/ASCIIHexDecode") || bytes_eq(fnm, "/AHx") {
+            out.clear()
+            decode_ascii_hex(raw, mut out)
+            return
+        } else if bytes_eq(fnm, "/LZWDecode") || bytes_eq(fnm, "/LZW") {
+            decode_lzw(raw, early_change, mut out)?
+            return
+        } else {
+            fail .UnsupportedFormat
+        }
+    }
+    // Multi-filter pipeline (e.g. [/ASCII85Decode /FlateDecode]).
+    let stage: Vec<u8> = []
+    copy_vec_into(raw, mut stage)
+    for fi in 0..filters.len() {
+        let fnm = data[filters[fi].start..filters[fi].end]
+        if bytes_eq(fnm, "/FlateDecode") || bytes_eq(fnm, "/Fl") {
+            apply_flate(stage, predictor, cols, colors, bpc, mut scratch, mut out)?
+        } else if bytes_eq(fnm, "/ASCII85Decode") || bytes_eq(fnm, "/A85") {
+            decode_ascii85(stage, mut out)?
+        } else if bytes_eq(fnm, "/ASCIIHexDecode") || bytes_eq(fnm, "/AHx") {
+            out.clear()
+            decode_ascii_hex(stage, mut out)
+        } else if bytes_eq(fnm, "/LZWDecode") || bytes_eq(fnm, "/LZW") {
+            decode_lzw(stage, early_change, mut out)?
+        } else {
+            fail .UnsupportedFormat
+        }
+        if fi + 1 < filters.len() {
+            copy_vec_into(out, mut stage)
         }
     }
 }
@@ -660,6 +828,7 @@ fn parse_classic_xref(
     offset: u64,
     mut xrefs: Map<u64, XrefEntry>,
     mut root_obj: u64,
+    mut encrypted: bool,
 ) -> Option<u64> {
     let p = pdf_skip_ws(data, offset)
     if p + 4 > data.len() || !bytes_eq(data[p..(p + 4)], "xref") {
@@ -670,6 +839,9 @@ fn parse_classic_xref(
         p = pdf_skip_ws(data, p)
         if p + 7 <= data.len() && bytes_eq(data[p..(p + 7)], "trailer") {
             p = pdf_skip_ws(data, p + 7)
+            if pdf_dict_get(data, p, "Encrypt").is_some() {
+                encrypted = true
+            }
             if root_obj == 0 {
                 if pdf_dict_get(data, p, "Root") is .Some(rsp) {
                     if pdf_as_ref(data, rsp) is .Some(r) {
@@ -723,6 +895,7 @@ fn parse_xref_stream(
     mut scratch: std.compress.deflate.InflateScratch,
     mut xrefs: Map<u64, XrefEntry>,
     mut root_obj: u64,
+    mut encrypted: bool,
 ) -> Option<u64> {
     let .Some((_, p1)) = pdf_read_u64(data, obj_offset) else { return .None }
     let .Some((_, p2)) = pdf_read_u64(data, p1) else { return .None }
@@ -731,6 +904,9 @@ fn parse_xref_stream(
         return .None
     }
     let dict_start = pdf_skip_ws(data, p3 + 3)
+    if pdf_dict_get(data, dict_start, "Encrypt").is_some() {
+        encrypted = true
+    }
     if root_obj == 0 {
         if pdf_dict_get(data, dict_start, "Root") is .Some(rsp) {
             if pdf_as_ref(data, rsp) is .Some(r) {
@@ -839,6 +1015,7 @@ pub fn pdf_open(data: [u8], mut scratch: std.compress.deflate.InflateScratch) ->
     }
     let xrefs: Map<u64, XrefEntry> = Map.new()
     let root_obj: u64 = 0
+    let encrypted: bool = false
     let search_from: u64 = if n > 4096 { n - 4096 } else { 0 }
     if rfind_bytes(data, "startxref", search_from, n) is .Some(sx) {
         if pdf_read_u64(data, sx + 9) is .Some((off, _)) {
@@ -851,15 +1028,21 @@ pub fn pdf_open(data: [u8], mut scratch: std.compress.deflate.InflateScratch) ->
                 visited.insert(xo)
                 let p = pdf_skip_ws(data, xo)
                 if p + 4 <= n && bytes_eq(data[p..(p + 4)], "xref") {
-                    cur_off = parse_classic_xref(data, xo, mut xrefs, mut root_obj)
+                    cur_off = parse_classic_xref(data, xo, mut xrefs, mut root_obj, mut encrypted)
                 } else {
-                    cur_off = parse_xref_stream(data, xo, mut scratch, mut xrefs, mut root_obj)
+                    cur_off = parse_xref_stream(data, xo, mut scratch, mut xrefs, mut root_obj, mut encrypted)
                 }
             }
         }
     }
+    let used_fallback: bool = false
     if xrefs.len() == 0 || root_obj == 0 {
+        used_fallback = true
         scan_objects_fallback(data, mut xrefs, mut root_obj)
+    }
+    // Fallback /Encrypt scan only when xref/trailer chain was unavailable or incomplete.
+    if !encrypted && used_fallback && rfind_bytes(data, "/Encrypt", search_from, n).is_some() {
+        encrypted = true
     }
     if root_obj == 0 {
         fail .Malformed
@@ -870,6 +1053,7 @@ pub fn pdf_open(data: [u8], mut scratch: std.compress.deflate.InflateScratch) ->
         objstm_cache: Map.new(),
         objstm_index: Map.new(),
         repaired: false,
+        encrypted: encrypted,
     }
 }
 

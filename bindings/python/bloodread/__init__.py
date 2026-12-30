@@ -24,7 +24,7 @@ __all__ = [
     "load_llamaindex_docs",
 ]
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 
 class BloodReadError(RuntimeError):

@@ -1,6 +1,6 @@
 namespace bloodread
 
-pub const VERSION: str = "0.4.0"
+pub const VERSION: str = "0.4.1"
 
 fn has_ext_ci(path: str, ext: str) -> bool {
     if path.len() < ext.len() {
@@ -146,6 +146,26 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
     }
     provide { OfflineEscalator } {
         let _rep = apply_escalation(mut doc, escalate_threshold)
+    }
+    // Emit loud warnings on stderr for encrypted PDFs, unsupported stream filters,
+    // unmapped CID fonts, or garbled CMaps so pipelines never silently index junk.
+    for pi in 0..doc.pages.len() {
+        let pf = doc.pages[pi].flags
+        let p_num = doc.pages[pi].index
+        if pf.contains("encrypted") {
+            std.sys.Stdio.eprintln("bloodread: warning: encrypted PDF (page $p_num); decryption not yet supported\n")
+        }
+        if pf.contains("unsupported_filter") {
+            std.sys.Stdio.eprintln("bloodread: warning: unsupported PDF stream filter on page $p_num\n")
+        }
+        if pf.contains("unmapped_font") {
+            std.sys.Stdio.eprintln("bloodread: warning: unmapped CID/Type0 font without ToUnicode on page $p_num (output may contain garbled glyphs)\n")
+        } else if pf.contains("garbled_cmap") {
+            std.sys.Stdio.eprintln("bloodread: warning: garbled text encoding detected on page $p_num\n")
+        }
+        if pf.contains("truncated") {
+            std.sys.Stdio.eprintln("bloodread: warning: sheet $p_num truncated at safety cap\n")
+        }
     }
     let rendered = if as_json { to_json(doc) } else { to_markdown_opts(doc, use_styles) }
     if output_path.is_empty() {

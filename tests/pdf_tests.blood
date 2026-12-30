@@ -328,3 +328,141 @@ test "pdf json emits bbox and --styles emits inline bold and italic" {
     let js = to_json(doc)
     assert js.contains("\"bbox\":[72,700,")
 }
+
+fn build_pdf_ex(objs: [PdfObjDef], filter_strs: [str], extra_trailer: str) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_str("%PDF-1.4\n")
+    let offsets: Vec<u64> = Vec.with_capacity<u64>(objs.len())
+    for i in 0..objs.len() {
+        offsets.push(out.len())
+        out.push_u64(i + 1)
+        out.push_str(" 0 obj\n")
+        let o = objs[i]
+        if o.has_stream {
+            out.push_str("<< /Length ")
+            out.push_u64(o.stream_bytes.len())
+            if i < filter_strs.len() && !filter_strs[i].is_empty() {
+                out.push_str(" /Filter ")
+                out.push_str(filter_strs[i])
+            }
+            out.push_str(" >>\nstream\n")
+            out.push_bytes(o.stream_bytes)
+            out.push_str("\nendstream\n")
+        } else {
+            out.push_str(o.body)
+            out.push_byte('\n')
+        }
+        out.push_str("endobj\n")
+    }
+    let xref_off = out.len()
+    out.push_str("xref\n0 ")
+    out.push_u64(objs.len() + 1)
+    out.push_str("\n0000000000 65535 f \n")
+    for i in 0..offsets.len() {
+        let s = std.text.show(offsets[i])
+        let pad = if s.len() < 10 { 10 - s.len() } else { 0 }
+        for _ in 0..pad { out.push_byte('0') }
+        out.push_str(s)
+        out.push_str(" 00000 n \n")
+    }
+    out.push_str("trailer\n<< /Size ")
+    out.push_u64(objs.len() + 1)
+    out.push_str(" /Root 1 0 R ")
+    out.push_str(extra_trailer)
+    out.push_str(">>\nstartxref\n")
+    out.push_u64(xref_off)
+    out.push_str("\n%%EOF\n")
+    std.bytes.Bytes.into_vec(move out)
+}
+
+test "pdf supports chained ASCII85Decode and FlateDecode" {
+    let a85 = "Garg^;:'MC<%p.,#Y@rK2c;=g0Mi$$H;:#S@/]]RpnOZDPE3q=L<!^TDE\")gJm3i>u~>"
+    let pdf = build_pdf_ex(
+        [
+            pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"),
+            pdf_plain_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+            pdf_stream_obj(a85, false),
+        ],
+        ["", "", "", "", "[/ASCII85Decode /FlateDecode]"],
+        "",
+    )
+    let doc = parse_bytes(pdf, "reportlab.pdf")?
+    let md = to_markdown(doc)
+    assert md.contains("ReportLab A85")
+    assert doc.pages[0].confidence == 100
+}
+
+test "pdf supports LZWDecode content stream" {
+    let lzw_bytes: Vec<u8> = [
+        128, 16, 138, 130, 1, 121, 24, 98, 32, 24, 140, 132, 5, 67, 48, 128,
+        111, 10, 27, 140, 6, 16, 179, 32, 128, 80, 76, 45, 21, 196, 4, 242,
+        88, 166, 22, 106, 16, 17, 74, 144, 16,
+    ]
+    let pdf = build_pdf_ex(
+        [
+            pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"),
+            pdf_plain_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+            PdfObjDef { body: "", stream_bytes: move lzw_bytes, compress: false, has_stream: true },
+        ],
+        ["", "", "", "", "/LZWDecode"],
+        "",
+    )
+    let doc = parse_bytes(pdf, "lzw.pdf")?
+    let md = to_markdown(doc)
+    assert md.contains("LZW OK")
+}
+
+test "pdf flags encrypted trailer loudly" {
+    let pdf = build_pdf_ex(
+        [
+            pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>"),
+        ],
+        [],
+        "/Encrypt << /Filter /Standard /V 1 /R 2 >> ",
+    )
+    let doc = parse_bytes(pdf, "enc.pdf")?
+    assert doc.pages.len() == 1
+    assert doc.pages[0].confidence == 0
+    assert doc.pages[0].flags.contains("encrypted")
+}
+
+test "pdf flags unmapped Type0 Identity-H font without ToUnicode" {
+    let pdf = build_pdf_ex(
+        [
+            pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"),
+            pdf_plain_obj("<< /Type /Font /Subtype /Type0 /BaseFont /NotoSansJP /Encoding /Identity-H >>"),
+            pdf_stream_obj("BT /F1 12 Tf 72 700 Td <00410042004300440045004600470048> Tj ET", false),
+        ],
+        [],
+        "",
+    )
+    let doc = parse_bytes(pdf, "cjk_nomap.pdf")?
+    assert doc.pages[0].flags.contains("unmapped_font")
+    assert doc.pages[0].flags.contains("garbled_cmap")
+    assert doc.pages[0].confidence <= 25
+}
+
+test "pdf flags unsupported stream filter loudly" {
+    let pdf = build_pdf_ex(
+        [
+            pdf_plain_obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            pdf_plain_obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            pdf_plain_obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"),
+            pdf_plain_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+            pdf_stream_obj("rawdata", false),
+        ],
+        ["", "", "", "", "/FooDecode"],
+        "",
+    )
+    let doc = parse_bytes(pdf, "badfilter.pdf")?
+    assert doc.pages[0].flags.contains("unsupported_filter")
+    assert doc.pages[0].confidence <= 10
+}

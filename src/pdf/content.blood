@@ -62,6 +62,8 @@ pub struct PdfPageRaw {
     pub image_count: u64,
     pub char_count: u64,
     pub garbled_count: u64,
+    pub unmapped_chars: u64,
+    pub unsupported_filter: bool,
 }
 
 struct GState {
@@ -89,6 +91,7 @@ pub struct FontInfo {
     pub is_bold: bool,
     pub is_italic: bool,
     pub is_mono: bool,
+    pub unmapped_cid: bool,
     pub cmap: PdfCMap,
     pub widths: Map<u32, f64>,
     pub default_width: f64,
@@ -100,6 +103,7 @@ fn default_font() -> FontInfo {
         is_bold: false,
         is_italic: false,
         is_mono: false,
+        unmapped_cid: false,
         cmap: cmap_new(),
         widths: Map.new(),
         default_width: 500.0,
@@ -388,6 +392,7 @@ pub fn interpret_content_stream(
                     out.garbled_count += garbled
                     if !text_s.is_empty() {
                         out.char_count += text_s.len()
+                        if has_font && fonts[fidx].unmapped_cid { out.unmapped_chars += text_s.len() }
                         let lx = if x0 <= x1 { x0 } else { x1 }
                         let rx = if x0 >= x1 { x0 } else { x1 }
                         let bold = if has_font { fonts[fidx].is_bold } else { false }
@@ -447,6 +452,7 @@ pub fn interpret_content_stream(
                                     let (sx, _) = affine_apply(trm0, span_start_adv, gs.rise)
                                     let (ex, _) = affine_apply(trm0, total_adv, gs.rise)
                                     out.char_count += seg_s.len()
+                                    if has_font && fonts[fidx].unmapped_cid { out.unmapped_chars += seg_s.len() }
                                     let lx = if sx <= ex { sx } else { ex }
                                     let rx = if sx >= ex { sx } else { ex }
                                     out.spans.push(TextSpan {
@@ -478,6 +484,7 @@ pub fn interpret_content_stream(
                         let (sx, _) = affine_apply(trm0, span_start_adv, gs.rise)
                         let (end_x, _) = affine_apply(trm0, total_adv, gs.rise)
                         out.char_count += text_s.len()
+                        if has_font && fonts[fidx].unmapped_cid { out.unmapped_chars += text_s.len() }
                         let lx = if sx <= end_x { sx } else { end_x }
                         let rx = if sx >= end_x { sx } else { end_x }
                         out.spans.push(TextSpan {

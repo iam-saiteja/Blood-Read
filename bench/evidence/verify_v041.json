@@ -1,0 +1,46 @@
+{
+  "version": "0.4.1",
+  "tests_passed": "31/31",
+  "sizes_bytes": {
+    "linux_x86_64_optz_stripped": 451328,
+    "linux_x86_64_opt3_stripped": 720432,
+    "wasm32_unknown_raw": 348219,
+    "wasm32_unknown_gzip9": 122849
+  },
+  "peak_rss_mb": {
+    "odl_200_optz": 10.00,
+    "odl_200_opt3": 9.01,
+    "sparse_xfd_500rows_opt3": 2.47
+  },
+  "odl_200_pdf": {
+    "overall_mean": 0.8608968232553152,
+    "nid_mean": 0.9090360078074627,
+    "teds_mean": 0.7428897564401502,
+    "mhs_mean": 0.7704721301264849,
+    "cold_cli_total_s": 0.789,
+    "errors": 0,
+    "warnings": 1
+  },
+  "pymupdf_similarity_9pdf_400p": {
+    "total_ms": 788.9,
+    "ms_per_page": 1.97,
+    "mean_sim_pymupdf_raw": 0.872,
+    "mean_sim_pymupdf_html_stripped": 0.789,
+    "replacement_chars": 0
+  },
+  "multiformat_114": {
+    "ok": 113,
+    "err": 1,
+    "warned": 2,
+    "elapsed_s": 1.49,
+    "note": "password_protected.xlsx refused; copy-protected.pdf and password.pdf flagged encrypted with stderr warning"
+  },
+  "v041_regression_checks": {
+    "chained_ascii85_flate_pdf": "ok (confidence=100)",
+    "lzw_decode_pdf": "ok (confidence=100)",
+    "encrypted_pdf_warning": "ok (confidence=0, flags=[encrypted], stderr warning)",
+    "unmapped_type0_identity_h_warning": "ok (confidence=25, flags=[unmapped_font,garbled_cmap], stderr warning)",
+    "unsupported_filter_warning": "ok (confidence=10, flags=[unsupported_filter], stderr warning)",
+    "sparse_xfd_500rows_xlsx": "ok (7804 B output, 2.47 MB peak RSS)"
+  }
+}

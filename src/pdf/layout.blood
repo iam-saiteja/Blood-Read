@@ -1766,15 +1766,23 @@ pub fn build_pdf_document(raw_pages: [PdfPageRaw], source: str) -> Document {
         }
         let flags: Vec<str> = []
         let conf: u8 = 100
-        if raw.char_count < 20 && raw.image_count > 0 {
+        if raw.unsupported_filter {
+            flags.push("unsupported_filter")
+            conf = 10
+        } else if raw.char_count < 20 && raw.image_count > 0 {
             flags.push("scanned")
             conf = 15
         } else if raw.char_count == 0 {
             flags.push("empty")
             conf = 10
-        } else if raw.garbled_count * 10 > raw.char_count || shifted_hits >= 2 {
+        }
+        if raw.unmapped_chars >= 10 || (raw.char_count > 0 && raw.unmapped_chars * 10 > raw.char_count) {
+            flags.push("unmapped_font")
             flags.push("garbled_cmap")
-            conf = 40
+            if conf > 25 { conf = 25 }
+        } else if raw.char_count > 0 && (raw.garbled_count * 10 > raw.char_count || shifted_hits >= 2) {
+            flags.push("garbled_cmap")
+            if conf > 40 { conf = 40 }
         }
         if raw.rules.len() >= 20 && tables.is_empty() {
             flags.push("complex_table")
