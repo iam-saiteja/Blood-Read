@@ -205,9 +205,9 @@ def make_footprint() -> None:
 
     # Panel 1: Size on disk (MB, log scale) — strictly measured artifacts & wheels
     size_items = [
-        ("bloodread\n(.wasm gz)", 116645 / (1024 * 1024), ACCENT),
-        ("bloodread\n(--opt z)", 432384 / (1024 * 1024), ACCENT),
-        ("bloodread\n(--opt 3)", 680400 / (1024 * 1024), ACCENT),
+        ("bloodread\n(.wasm gz)", 122849 / (1024 * 1024), ACCENT),
+        ("bloodread\n(--opt z)", 451328 / (1024 * 1024), ACCENT),
+        ("bloodread\n(--opt 3)", 720432 / (1024 * 1024), ACCENT),
         ("edgeparse\n(reported)", 15.0, BAR_DEFAULT),
         ("pdf_oxide\n(wheel)", 63.21, ACCENT2),
         ("pymupdf4llm\n(measured)", 117.99, ACCENT2),
@@ -235,8 +235,8 @@ def make_footprint() -> None:
 
     # Panel 2: Measured Peak RSS (MB)
     ram_items = [
-        ("bloodread --opt z\n(peak / 200 PDFs)", 9.18, ACCENT),
-        ("bloodread --opt 3\n(peak / 200 PDFs)", 10.29, ACCENT),
+        ("bloodread --opt 3\n(peak / 200 PDFs)", 9.01, ACCENT),
+        ("bloodread --opt z\n(peak / 200 PDFs)", 10.00, ACCENT),
         ("pdf_oxide\n(4.3 MB PDF)", 42.47, ACCENT2),
         ("markitdown\n(4.3 MB PDF)", 115.72, ACCENT2),
         ("pymupdf4llm\n(4.3 MB PDF)", 265.02, ACCENT2),
@@ -288,7 +288,7 @@ def make_holdout() -> None:
     ax1.set_xticklabels(names, rotation=24, ha="right", fontsize=8.0)
     ax1.set_ylim(0.55, 1.04)
     ax1.set_ylabel("Raw Text Similarity vs. PyMuPDF")
-    ax1.set_title("Per-Document Blind Holdout (9 Unseen PDFs, 400p)", fontsize=10.5, fontweight="bold")
+    ax1.set_title("Per-Document Similarity (9 PDFs, 400p)", fontsize=10.5, fontweight="bold")
     ax1.grid(axis="y", linestyle="--", linewidth=0.5)
     ax1.set_axisbelow(True)
     ax1.legend(loc="upper center", bbox_to_anchor=(0.5, 1.02), ncol=2, frameon=True, facecolor=BG, edgecolor=GRID, fontsize=7.8)
@@ -314,13 +314,13 @@ def make_holdout() -> None:
     ax2.set_xticklabels(agg_labels, fontsize=7.6)
     ax2.set_ylim(0.70, 1.01)
     ax2.set_ylabel("Mean Similarity vs. PyMuPDF")
-    ax2.set_title("Generalization Progress (400 Unseen Pages)", fontsize=10.5, fontweight="bold")
+    ax2.set_title("Mean Similarity Across Versions (400 Pages)", fontsize=10.5, fontweight="bold")
     ax2.grid(axis="y", linestyle="--", linewidth=0.5)
     ax2.set_axisbelow(True)
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)
 
-    fig.suptitle("Blind Generalization Holdout — Zero Overfitting Verified on 400 Unseen Pages", fontsize=12.5, fontweight="bold", y=0.98)
+    fig.suptitle("9-PDF PyMuPDF-Similarity Regression Suite (400 Pages)", fontsize=12.5, fontweight="bold", y=0.98)
     fig.text(
         0.01, 0.01,
         "*v0.3.0 emits HTML <table> colspan/rowspan tags on 6 holdout PDFs; with HTML tags stripped, every doc ties or beats v0.2.2 (+0.004 BERT, +0.019 ResNet, +0.008 IRS 1040, +0.006 W-4).",
@@ -371,13 +371,13 @@ def make_multiformat() -> None:
 
     br_pct = [100.0 * o / max(1, t) for o, t in zip(br_ok, tot)]
     md_pct = [100.0 * o / max(1, t) for o, t in zip(md_ok, tot)]
-    ax2.bar(x - w / 2, br_pct, w, label="bloodread v0.3.0 (664 KB, 0 deps)", color=ACCENT)
+    ax2.bar(x - w / 2, br_pct, w, label="bloodread (0 deps, cold CLI)", color=ACCENT)
     ax2.bar(x + w / 2, md_pct, w, label="markitdown[all] (fair run)", color=ACCENT2)
     ax2.set_xticks(x)
     ax2.set_xticklabels([f"{f.upper()}\n(n={t})" for f, t in zip(fmts, tot)], fontsize=8.2)
     ax2.set_ylim(0, 120)
     ax2.set_ylabel("Parse Success Rate (%)")
-    ax2.set_title("Coverage by Format (No Tuning)", fontsize=11, fontweight="bold")
+    ax2.set_title("Exit-0 Pass Rate by Format", fontsize=11, fontweight="bold")
     ax2.grid(axis="y", linestyle="--", linewidth=0.5)
     ax2.set_axisbelow(True)
     ax2.legend(loc="upper center", bbox_to_anchor=(0.5, 1.02), ncol=2, frameon=True, facecolor=BG, edgecolor=GRID, fontsize=7.6)
@@ -390,7 +390,7 @@ def make_multiformat() -> None:
     )
     fig.text(
         0.01, 0.01,
-        f"{mf['common_ok']} common-OK files: bloodread {mf['bloodread_common_ms']:.0f} ms (cold CLI) vs markitdown[all] {mf['markitdown_common_ms']:.0f} ms (warm py) — {mf['overall_speedup']}× faster (contended CPU lower bound; idle 2.21s). Both refuse password_protected.xlsx.",
+        f"{mf['common_ok']} common-OK files: bloodread {mf['bloodread_common_ms']:.0f} ms (cold CLI) vs markitdown[all] {mf['markitdown_common_ms']:.0f} ms (warm py) — {mf['overall_speedup']}× faster (contended CPU lower bound; idle v0.4.1: 1.49s). Both refuse password_protected.xlsx.",
         fontsize=7.0, color=MUTED,
     )
     fig.tight_layout(rect=[0, 0.03, 1, 0.94])
@@ -406,7 +406,7 @@ def make_oxide_style() -> None:
     data = json.loads(ox_path.read_text(encoding="utf-8"))
     suites = [
         ("opendataloader_200", "200 Real-World PDFs\n(ODL-Bench, best-of-3)"),
-        ("blind_holdout_400p", "400-Page Holdout\n(9 long PDFs, best-of-3)"),
+        ("blind_holdout_400p", "9-PDF Regression Suite\n(400 pages, best-of-3)"),
         ("parsebench_v1_all", "1,011 Enterprise PDFs\n(ParseBench v1, best-of-1)"),
     ]
     engines = [
@@ -447,7 +447,7 @@ def make_oxide_style() -> None:
             ax.legend(loc="lower right", frameon=True, facecolor=BG, edgecolor=GRID, fontsize=7.3)
 
     fig.suptitle(
-        "Segment 2 Speed Showdown — 1,220 Real-World PDFs (pdf_oxide Alternating-Order Methodology)",
+        "Real-World PDF Speed Showdown — 1,220 PDFs (Alternating-Order Methodology)",
         fontsize=12.4, fontweight="bold", y=0.98,
     )
     fig.text(

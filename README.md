@@ -11,12 +11,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2563eb" alt="MIT License"></a>
 </p>
 
-**`bloodread`** is a minimal, zero-dependency document-to-Markdown and JSON AST engine written in **Blood**. It parses **`PDF`**, **`DOCX`**, **`XLSX`**, **`PPTX`**, **`EPUB`**, **`HTML`**, **`CSV`**, and **`TSV`** into GitHub-flavored Markdown (with HTML `<table>` `colspan`/`rowspan` for merged cells) or a canonical JSON AST with **100% per-block bounding boxes** — from a single sub-megabyte native binary or a zero-import WebAssembly module.
-
-- **Zero runtime dependencies:** no Python, no Node, no PyTorch, no Poppler, no LibreOffice.
-- **Sub-megabyte footprint:** `440.8 KB` (`--opt z`) / `703.5 KB` (`--opt 3`) stripped native binary, and `340.1 KB` raw / `120.0 KB` gzip-9 freestanding **Wasm** with zero imports.
-- **Bounded memory & fast startup:** `9.01–10.00 MB` peak RSS across 200 real-world PDFs (`2.47 MB` on a 500-row sparse `XFD` XLSX), `O(n)` streaming scanners, and reusable deflate buffers.
-- **RAG & agent ready:** per-page `confidence`, structured `flags`, loud `stderr` warnings on problematic inputs, `100%` JSON `bbox`, opt-in `--styles` (`**bold**` / `*italic*`), and a stdio **JSON-RPC 2.0 MCP server** (`bloodread --mcp`).
+**`bloodread`** converts **`PDF`**, **`DOCX`**, **`XLSX`**, **`PPTX`**, **`EPUB`**, **`HTML`**, **`CSV`**, and **`TSV`** into Markdown (with HTML `colspan`/`rowspan` tables) or a JSON AST with **`100%` per-block `bbox`** — zero dependencies, sub-megabyte binary, zero-import Wasm.
 
 <p align="center">
   <a href="#quick-start">Quick Start</a> ·
@@ -89,7 +84,7 @@ python3 examples/tier1_escalate.py report.pdf --cmd "tesseract-page {input} {pag
 
 ## Architecture
 
-Every input format flows through zero-copy streaming scanners into one flat `Document -> Page -> Block` AST (`src/ast.blood`). For PDFs, `bloodread` parses objects/XRefs, `/ToUnicode` CMaps, content streams (`FlateDecode`, `ASCII85Decode`, `ASCIIHexDecode`, `LZWDecode`, and chained `/Filter` arrays), vector rules, and `/CropBox` clipping — then runs H-then-V XY-cut reading-order reconstruction, collinear rule-merging table detection (`colspan`/`rowspan`, booktabs, and borderless aligned rows), and font-aware heading/list/hyphen-dewrap reconstruction.
+Zero-copy streaming scanners → canonical `Document -> Page -> Block` AST → Markdown, JSON AST, or MCP stdio.
 
 ```mermaid
 flowchart TD
@@ -122,15 +117,9 @@ flowchart TD
 
 ## Benchmarks
 
-Document parsers fall into two separate segments:
-- **Lightweight, deterministic, zero-ML engines** *(this project)* — local CPU libraries with no neural weights or API calls.
-- **Heavy ML / VLM / commercial OCR pipelines** — multi-GB neural weights or paid APIs handling scans, charts, handwriting, and schema extraction.
+### 1. Real-World PDF Speed & Reliability (**1,220 PDFs** = `200` + `9` + `1,011`)
 
----
-
-### 1. Real-World PDF Speed & Reliability (**1,220 PDFs**)
-
-Measured using alternating execution order per document (best-of-3 on the 200-PDF and 400-page suites; best-of-1 on the 1,011 enterprise PDFs). **`Pass%` means exit code `0` with no crash or hang** *(distinct from non-empty text — e.g. encrypted PDFs exit `0` with `0` blocks and a loud `stderr` warning + `encrypted` flag)*. `bloodread` runs **cold CLI per document** (OS spawn + file I/O + layout + tables + Markdown); competitors run **warmed in-process**. Raw JSON: [bench/pdf_oxide_style_results.json](bench/pdf_oxide_style_results.json).
+Alternating-order runs · `bloodread` **cold CLI** vs competitors **warm in-process** · `Pass%` = exit `0`, no crash/hang · [raw JSON](bench/pdf_oxide_style_results.json).
 
 ![Real-World PDF Latency across 1,220 PDFs](docs/assets/oxide_style_speed.png)
 
@@ -271,11 +260,13 @@ Evaluated with `run-llama/ParseBench`'s unmodified deterministic evaluators (`TE
 
 ## Known Limits
 
-- **Encrypted PDFs (RC4 / AES-128 / AES-256, including empty-password files):** flagged `encrypted` (`confidence: 0`) with a loud `stderr` warning; decryption is not supported in the core binary.
-- **Non-Latin CID / Type0 fonts without `/ToUnicode`** *(e.g. Japanese / CJK)*: flagged `unmapped_font` + `garbled_cmap` (`confidence <= 25`) with a `stderr` warning. Multi-MB Adobe CID→Unicode tables are intentionally excluded from the sub-MB core.
-- **Unsupported PDF stream filters:** flagged `unsupported_filter` (`confidence: 10`) with a `stderr` warning. Supported: `FlateDecode`, `ASCII85Decode`, `ASCIIHexDecode`, `LZWDecode`, and chained `/Filter` arrays (including ReportLab's default `[/ASCII85Decode /FlateDecode]`).
-- **Sparse XLSX safety caps:** columns are sparsely projected (a cell at `XFD1` produces a 2-column table, not 16,384 empty columns) and capped at `MAX_XLSX_COLS = 1024`, `MAX_XLSX_CELLS = 200,000` (flagged `truncated`, `confidence: 70`, with a `stderr` warning).
-- **Borderless tables, scans, charts, and forms:** born-digital document engine only — no neural OCR, chart-to-data VLM, or schema extraction.
+| Area | Behavior in `v0.4.1` |
+|---|---|
+| **Encrypted PDFs** *(RC4 / AES, incl. empty password)* | Flagged `encrypted` (`confidence: 0`) + `stderr` warning; decryption not built in |
+| **Unmapped Type0 / CJK fonts** *(no `/ToUnicode`)* | Flagged `unmapped_font` + `garbled_cmap` (`confidence ≤ 25`) + `stderr` warning |
+| **Unsupported stream filters** | Flagged `unsupported_filter` (`confidence: 10`) + `stderr` warning *(supports `Flate`, `ASCII85`, `ASCIIHex`, `LZW`, chained arrays)* |
+| **Sparse XLSX caps** | Sparse column projection; capped at `1,024` cols / `200,000` cells (flagged `truncated`, `confidence: 70`) |
+| **Non-digital content** | No bundled OCR, chart-to-data VLM, or schema extraction |
 
 ---
 
