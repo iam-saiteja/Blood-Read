@@ -304,3 +304,9 @@ python bench/generate_charts.py
 | `v0.3.0` | Universal `colspan`/`rowspan` HTML tables, Tier-1 wrapper, bindings, CI/CD, 1,220-PDF & 114-file suites | `0.860897` (`#5/16`), `0.666s` cold CLI, `113/114` multi-format |
 | **`v0.4.0`** | **100% per-block JSON `bbox` (`2,916/2,916`), italic detection + opt-in `--styles`, version sync** | **`0.860897` (`#5/16`), peak RSS `8.77 / 8.90 MB`, 400p `841.8 ms`, Formatting `18.30% → 23.82%`** |
 | *Planned* | **`bloodread-hybrid` (Segment 1 companion)** — selective local OCR & table-structure ONNX on flagged pages | See [docs/HYBRID_ROADMAP.md](docs/HYBRID_ROADMAP.md) |
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 Thanniru Sai Teja. Use, modify, and build commercial products freely with attribution.

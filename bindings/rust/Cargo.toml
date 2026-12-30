@@ -2,6 +2,7 @@
 name = "bloodread"
 version = "0.4.0"
 edition = "2021"
+license = "MIT"
 description = "Thin Rust wrapper for bloodread — sub-MB universal document to Markdown & JSON AST engine"
 
 [dependencies]

@@ -2,6 +2,7 @@
   "name": "bloodread",
   "version": "0.4.0",
   "description": "Zero-dependency Node/Bun/Browser WebAssembly wrapper for bloodread — universal document to Markdown & JSON AST engine",
+  "license": "MIT",
   "main": "index.js",
   "types": "index.d.ts",
   "exports": {
