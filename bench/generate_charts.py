@@ -109,6 +109,25 @@ def make_speed_vs_score() -> None:
     rows = data["results"]
 
     fig, ax = plt.subplots(figsize=(10.2, 6.2), dpi=160)
+    br_row = next(r for r in rows if r["engine"] == "bloodread-opt3")
+    ax.axhline(
+        br_row["overall"],
+        color=ACCENT,
+        linestyle=":",
+        linewidth=1.5,
+        alpha=0.85,
+        zorder=2,
+    )
+    ax.text(
+        18, br_row["overall"] + 0.005,
+        f"bloodread baseline = {br_row['overall']:.4f}",
+        color=ACCENT,
+        fontsize=7.6,
+        fontweight="bold",
+        ha="center",
+        va="bottom",
+        alpha=0.92,
+    )
     for r in rows:
         is_br = r["engine"] == "bloodread-opt3"
         t = r["total_seconds"]
@@ -145,7 +164,7 @@ def make_speed_vs_score() -> None:
         nm = r["engine"]
         dx, dy, ha = offsets.get(nm, (8, 4, "left"))
         is_br = nm == "bloodread-opt3"
-        lbl = f"bloodread v0.3.0\n({r['total_seconds']:.2f}s, {r['overall']:.4f})" if is_br else nm
+        lbl = f"bloodread\n({r['total_seconds']:.2f}s, {r['overall']:.4f})" if is_br else nm
         ax.annotate(
             lbl,
             (r["total_seconds"], r["overall"]),

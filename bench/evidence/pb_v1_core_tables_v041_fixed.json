@@ -1,0 +1,18 @@
+{
+  "benchmark": "llamaindex/ParseBench (v1)",
+  "styles_flag": false,
+  "dimensions": {
+    "tables": {
+      "total_rows": 503,
+      "scored": 466,
+      "parse_errors": 0,
+      "likely_scanned_lt20chars": 57,
+      "no_table_predicted": 89,
+      "scorer_timeouts": 37,
+      "teds_all_pct": 41.53,
+      "teds_struct_all_pct": 46.52,
+      "teds_non_empty_pct": 47.32,
+      "teds_struct_non_empty_pct": 53.01
+    }
+  }
+}

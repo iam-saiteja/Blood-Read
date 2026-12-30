@@ -45,12 +45,12 @@ def md_to_html_tables(md_lib, md_text: str) -> str:
 
     def save_tbl(m):
         raw_tables.append(m.group(0))
-        return f"\n\n__RAW_TBL_{len(raw_tables) - 1}__\n\n"
+        return f"\n\nZXQRAWTBL{len(raw_tables) - 1}ZXQ\n\n"
 
     tmp = re.sub(r"<table[^>]*>.*?</table>", save_tbl, md_text, flags=re.I | re.S)
     html_out = md_lib.markdown(tmp, extensions=["tables"])
     for i, rt in enumerate(raw_tables):
-        html_out = html_out.replace(f"<p>__RAW_TBL_{i}__</p>", rt).replace(f"__RAW_TBL_{i}__", rt)
+        html_out = html_out.replace(f"<p>ZXQRAWTBL{i}ZXQ</p>", rt).replace(f"ZXQRAWTBL{i}ZXQ", rt)
     return html_out
 
 
