@@ -313,9 +313,11 @@ def make_holdout() -> None:
 
 
 def make_multiformat() -> None:
-    mf_path = BENCH / "multiformat_results.json"
+    mf_path = BENCH / "multiformat_results_all.json"
     if not mf_path.exists():
-        print("Skipping multiformat chart: no multiformat_results.json")
+        mf_path = BENCH / "multiformat_results.json"
+    if not mf_path.exists():
+        print("Skipping multiformat chart: no multiformat_results json")
         return
     mf = json.loads(mf_path.read_text(encoding="utf-8"))
     by_fmt = mf["by_format"]
@@ -333,7 +335,7 @@ def make_multiformat() -> None:
     ax1.bar(x - w / 2, br_ms, w, label="bloodread v0.3.0 (cold CLI)", color=ACCENT)
     for i, (mval, mok) in enumerate(zip(md_ms, md_ok)):
         if mok > 0:
-            ax1.bar(x[i] + w / 2, mval, w, label="markitdown[pdf] (warm py)" if i == 0 else None, color=ACCENT2)
+            ax1.bar(x[i] + w / 2, mval, w, label="markitdown[all] (warm py)" if i == 0 else None, color=ACCENT2)
         else:
             ax1.text(x[i] + w / 2, 1.35, "N/A", ha="center", va="bottom", fontsize=6.5, color=MUTED, rotation=90)
     ax1.set_yscale("log")
@@ -350,30 +352,92 @@ def make_multiformat() -> None:
 
     br_pct = [100.0 * o / max(1, t) for o, t in zip(br_ok, tot)]
     md_pct = [100.0 * o / max(1, t) for o, t in zip(md_ok, tot)]
-    ax2.bar(x - w / 2, br_pct, w, label="bloodread v0.3.0 (0 deps)", color=ACCENT)
-    ax2.bar(x + w / 2, md_pct, w, label="markitdown[pdf]*", color=ACCENT2)
+    ax2.bar(x - w / 2, br_pct, w, label="bloodread v0.3.0 (664 KB, 0 deps)", color=ACCENT)
+    ax2.bar(x + w / 2, md_pct, w, label="markitdown[all] (fair run)", color=ACCENT2)
     ax2.set_xticks(x)
     ax2.set_xticklabels([f"{f.upper()}\n(n={t})" for f, t in zip(fmts, tot)], fontsize=8.2)
-    ax2.set_ylim(0, 118)
+    ax2.set_ylim(0, 120)
     ax2.set_ylabel("Parse Success Rate (%)")
     ax2.set_title("Coverage by Format (No Tuning)", fontsize=11, fontweight="bold")
     ax2.grid(axis="y", linestyle="--", linewidth=0.5)
     ax2.set_axisbelow(True)
-    ax2.legend(loc="upper center", bbox_to_anchor=(0.5, 1.02), ncol=2, frameon=True, facecolor=BG, edgecolor=GRID, fontsize=7.8)
+    ax2.legend(loc="upper center", bbox_to_anchor=(0.5, 1.02), ncol=2, frameon=True, facecolor=BG, edgecolor=GRID, fontsize=7.6)
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)
 
     fig.suptitle(
-        f"Multi-Format Benchmark: Unstructured example-docs ({mf['total_files']} files, 8 formats, Frozen Binary)",
-        fontsize=12.0, fontweight="bold", y=0.98,
+        f"Multi-Format Benchmark: Unstructured example-docs ({mf['total_files']} files, 8 formats, Fair markitdown[all])",
+        fontsize=11.8, fontweight="bold", y=0.98,
     )
     fig.text(
         0.01, 0.01,
-        f"69 common-OK files: bloodread {mf['bloodread_common_ms']:.0f} ms (cold CLI) vs markitdown {mf['markitdown_common_ms']:.0f} ms (warm py) — {mf['overall_speedup']}× faster. *markitdown[pdf] lacks [docx]/[pptx]/[xlsx] extras; PDF: 41/41 vs 37/41.",
-        fontsize=7.2, color=MUTED,
+        f"{mf['common_ok']} common-OK files: bloodread {mf['bloodread_common_ms']:.0f} ms (cold CLI) vs markitdown[all] {mf['markitdown_common_ms']:.0f} ms (warm py) — {mf['overall_speedup']}× faster (contended CPU lower bound; idle 2.21s). Both refuse password_protected.xlsx.",
+        fontsize=7.0, color=MUTED,
     )
     fig.tight_layout(rect=[0, 0.03, 1, 0.94])
     fig.savefig(OUT / "multiformat_bench.png", facecolor=BG)
+    plt.close(fig)
+
+
+def make_oxide_style() -> None:
+    ox_path = BENCH / "pdf_oxide_style_results.json"
+    if not ox_path.exists():
+        print("Skipping oxide_style chart: no pdf_oxide_style_results.json")
+        return
+    data = json.loads(ox_path.read_text(encoding="utf-8"))
+    suites = [
+        ("opendataloader_200", "200 Real-World PDFs\n(ODL-Bench, best-of-3)"),
+        ("blind_holdout_400p", "400-Page Holdout\n(9 long PDFs, best-of-3)"),
+        ("parsebench_v1_all", "1,011 Enterprise PDFs\n(ParseBench v1, best-of-1)"),
+    ]
+    engines = [
+        ("bloodread_v030_cold_md", "bloodread v0.3.0 (cold CLI, MD)", ACCENT),
+        ("pypdfium2_warm_text", "pypdfium2 (warm plain text)", "#3fb950"),
+        ("pymupdf_warm_text", "PyMuPDF (warm plain text)", "#d29922"),
+        ("pdf_oxide_warm_text", "pdf_oxide (warm plain text)", "#79c0ff"),
+        ("pdf_oxide_warm_md", "pdf_oxide (warm to_markdown)", ACCENT2),
+    ]
+
+    fig, axes = plt.subplots(1, 3, figsize=(13.2, 4.8), dpi=160)
+    for ax, (sk, title) in zip(axes, suites):
+        sdata = data["suites"][sk]["engines"]
+        present = [(k, lbl, col) for k, lbl, col in engines if k in sdata]
+        y = np.arange(len(present))
+        p50 = [sdata[k]["p50_ms"] for k, _, _ in present]
+        p99 = [sdata[k]["p99_ms"] for k, _, _ in present]
+        cols = [c for _, _, c in present]
+
+        ax.barh(y - 0.18, p50, 0.34, color=cols, alpha=0.95, label="p50 (median)")
+        ax.barh(y + 0.18, p99, 0.34, color=cols, alpha=0.45, edgecolor=cols, linewidth=0.7, label="p99")
+        for i, (m, q) in enumerate(zip(p50, p99)):
+            ax.text(m * 1.12, i - 0.18, f"{m:.1f}", va="center", fontsize=7.0, color=TEXT)
+            ax.text(q * 1.12, i + 0.18, f"{q:.1f}", va="center", fontsize=6.8, color=MUTED)
+
+        ax.set_xscale("log")
+        xmax = max(p99) * 3.8
+        ax.set_xlim(0.7, xmax)
+        ax.set_yticks(y)
+        ax.set_yticklabels([lbl.replace(" (warm ", "\n(warm ").replace(" (cold ", "\n(cold ") for _, lbl, _ in present], fontsize=7.6)
+        ax.set_title(title, fontsize=10.0, fontweight="bold")
+        ax.set_xlabel("Latency ms (log scale — lower is better)", fontsize=8.4)
+        ax.grid(axis="x", linestyle="--", linewidth=0.5)
+        ax.set_axisbelow(True)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        if sk == "opendataloader_200":
+            ax.legend(loc="lower right", frameon=True, facecolor=BG, edgecolor=GRID, fontsize=7.3)
+
+    fig.suptitle(
+        "Segment 2 Speed Showdown — 1,220 Real-World PDFs (pdf_oxide Alternating-Order Methodology)",
+        fontsize=12.4, fontweight="bold", y=0.98,
+    )
+    fig.text(
+        0.01, 0.01,
+        "Solid = p50 median ms; faded = p99 ms. bloodread pays full cold OS spawn + layout + tables + HTML spans; all competitors run warmed in-process. Total: 4.075s vs pdf_oxide 23.954s (5.88× faster, 1,101/1,220 wins).",
+        fontsize=7.2, color=MUTED,
+    )
+    fig.tight_layout(rect=[0, 0.03, 1, 0.93])
+    fig.savefig(OUT / "oxide_style_speed.png", facecolor=BG)
     plt.close(fig)
 
 
@@ -383,6 +447,7 @@ if __name__ == "__main__":
     make_footprint()
     make_holdout()
     make_multiformat()
+    make_oxide_style()
     print("Charts written to", OUT)
     for p in sorted(OUT.glob("*.png")):
         print(f"  {p.name}: {p.stat().st_size:,} bytes")

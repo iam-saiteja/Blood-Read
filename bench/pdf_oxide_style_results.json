@@ -1,0 +1,299 @@
+{
+  "methodology": "pdf_oxide benchmarks/speed_claims.json style (alternating order per doc, best-of-3 on ODL & holdout, mean/p50/p95/p99/max/pass_rate/paired ratios). Note: bloodread pays full OS process spawn + open + layout + table + HTML span + Markdown render per doc; all competitors are warm in-process!",
+  "versions": {
+    "bloodread": "0.3.0 (frozen, opt3, 664.5 KB, 0 deps)",
+    "pdf_oxide": "0.3.82",
+    "pymupdf": "2.3",
+    "pypdf": "7.4.2"
+  },
+  "suites": {
+    "opendataloader_200": {
+      "docs": 200,
+      "best_of": 3,
+      "engines": {
+        "bloodread_v030_cold_md": {
+          "n": 200,
+          "pass_rate_pct": 100.0,
+          "total_s": 0.473,
+          "mean_ms": 2.363,
+          "p50_ms": 2.01,
+          "p95_ms": 2.956,
+          "p99_ms": 3.632,
+          "max_ms": 55.125
+        },
+        "pdf_oxide_warm_md": {
+          "n": 200,
+          "pass_rate_pct": 100.0,
+          "total_s": 1.844,
+          "mean_ms": 9.221,
+          "p50_ms": 7.763,
+          "p95_ms": 16.28,
+          "p99_ms": 25.327,
+          "max_ms": 140.229
+        },
+        "pdf_oxide_warm_text": {
+          "n": 200,
+          "pass_rate_pct": 100.0,
+          "total_s": 1.378,
+          "mean_ms": 6.889,
+          "p50_ms": 6.109,
+          "p95_ms": 12.902,
+          "p99_ms": 21.584,
+          "max_ms": 64.936
+        },
+        "pymupdf_warm_text": {
+          "n": 200,
+          "pass_rate_pct": 100.0,
+          "total_s": 1.149,
+          "mean_ms": 5.747,
+          "p50_ms": 5.041,
+          "p95_ms": 9.596,
+          "p99_ms": 12.014,
+          "max_ms": 103.381
+        },
+        "pypdfium2_warm_text": {
+          "n": 200,
+          "pass_rate_pct": 100.0,
+          "total_s": 0.884,
+          "mean_ms": 4.418,
+          "p50_ms": 3.78,
+          "p95_ms": 6.777,
+          "p99_ms": 11.297,
+          "max_ms": 88.708
+        },
+        "pypdf_warm_text": {
+          "n": 200,
+          "pass_rate_pct": 100.0,
+          "total_s": 7.318,
+          "mean_ms": 36.592,
+          "p50_ms": 22.668,
+          "p95_ms": 54.315,
+          "p99_ms": 82.59,
+          "max_ms": 2075.276
+        }
+      },
+      "paired_vs_bloodread_cold": {
+        "pdf_oxide_warm_md": {
+          "paired_docs": 200,
+          "bloodread_wins": 199,
+          "bloodread_win_pct": 99.5,
+          "median_ratio_x": 3.84,
+          "mean_ratio_x": 4.01,
+          "total_ratio_x": 3.9
+        },
+        "pdf_oxide_warm_text": {
+          "paired_docs": 200,
+          "bloodread_wins": 198,
+          "bloodread_win_pct": 99.0,
+          "median_ratio_x": 2.96,
+          "mean_ratio_x": 3.09,
+          "total_ratio_x": 2.92
+        },
+        "pymupdf_warm_text": {
+          "paired_docs": 200,
+          "bloodread_wins": 197,
+          "bloodread_win_pct": 98.5,
+          "median_ratio_x": 2.32,
+          "mean_ratio_x": 2.49,
+          "total_ratio_x": 2.43
+        },
+        "pypdfium2_warm_text": {
+          "paired_docs": 200,
+          "bloodread_wins": 193,
+          "bloodread_win_pct": 96.5,
+          "median_ratio_x": 1.85,
+          "mean_ratio_x": 1.88,
+          "total_ratio_x": 1.87
+        },
+        "pypdf_warm_text": {
+          "paired_docs": 200,
+          "bloodread_wins": 200,
+          "bloodread_win_pct": 100.0,
+          "median_ratio_x": 11.45,
+          "mean_ratio_x": 12.27,
+          "total_ratio_x": 15.49
+        }
+      }
+    },
+    "blind_holdout_400p": {
+      "docs": 9,
+      "best_of": 3,
+      "engines": {
+        "bloodread_v030_cold_md": {
+          "n": 9,
+          "pass_rate_pct": 100.0,
+          "total_s": 0.318,
+          "mean_ms": 35.294,
+          "p50_ms": 16.227,
+          "p95_ms": 109.773,
+          "p99_ms": 130.05,
+          "max_ms": 135.119
+        },
+        "pdf_oxide_warm_md": {
+          "n": 9,
+          "pass_rate_pct": 100.0,
+          "total_s": 4.866,
+          "mean_ms": 540.655,
+          "p50_ms": 298.169,
+          "p95_ms": 1456.555,
+          "p99_ms": 1731.2,
+          "max_ms": 1799.861
+        },
+        "pdf_oxide_warm_text": {
+          "n": 9,
+          "pass_rate_pct": 100.0,
+          "total_s": 3.617,
+          "mean_ms": 401.931,
+          "p50_ms": 259.619,
+          "p95_ms": 1113.854,
+          "p99_ms": 1306.931,
+          "max_ms": 1355.2
+        },
+        "pymupdf_warm_text": {
+          "n": 9,
+          "pass_rate_pct": 100.0,
+          "total_s": 1.385,
+          "mean_ms": 153.847,
+          "p50_ms": 77.182,
+          "p95_ms": 404.764,
+          "p99_ms": 462.366,
+          "max_ms": 476.766
+        },
+        "pypdfium2_warm_text": {
+          "n": 9,
+          "pass_rate_pct": 100.0,
+          "total_s": 1.162,
+          "mean_ms": 129.161,
+          "p50_ms": 65.803,
+          "p95_ms": 398.032,
+          "p99_ms": 475.031,
+          "max_ms": 494.281
+        },
+        "pypdf_warm_text": {
+          "n": 9,
+          "pass_rate_pct": 100.0,
+          "total_s": 16.956,
+          "mean_ms": 1883.973,
+          "p50_ms": 852.034,
+          "p95_ms": 6698.111,
+          "p99_ms": 8841.043,
+          "max_ms": 9376.776
+        }
+      },
+      "paired_vs_bloodread_cold": {
+        "pdf_oxide_warm_md": {
+          "paired_docs": 9,
+          "bloodread_wins": 9,
+          "bloodread_win_pct": 100.0,
+          "median_ratio_x": 19.68,
+          "mean_ratio_x": 19.01,
+          "total_ratio_x": 15.32
+        },
+        "pdf_oxide_warm_text": {
+          "paired_docs": 9,
+          "bloodread_wins": 9,
+          "bloodread_win_pct": 100.0,
+          "median_ratio_x": 10.48,
+          "mean_ratio_x": 12.48,
+          "total_ratio_x": 11.39
+        },
+        "pymupdf_warm_text": {
+          "paired_docs": 9,
+          "bloodread_wins": 9,
+          "bloodread_win_pct": 100.0,
+          "median_ratio_x": 4.94,
+          "mean_ratio_x": 5.69,
+          "total_ratio_x": 4.36
+        },
+        "pypdfium2_warm_text": {
+          "paired_docs": 9,
+          "bloodread_wins": 9,
+          "bloodread_win_pct": 100.0,
+          "median_ratio_x": 3.56,
+          "mean_ratio_x": 3.71,
+          "total_ratio_x": 3.66
+        },
+        "pypdf_warm_text": {
+          "paired_docs": 9,
+          "bloodread_wins": 9,
+          "bloodread_win_pct": 100.0,
+          "median_ratio_x": 42.9,
+          "mean_ratio_x": 44.52,
+          "total_ratio_x": 53.38
+        }
+      }
+    },
+    "parsebench_v1_all": {
+      "docs": 1011,
+      "best_of": 1,
+      "engines": {
+        "bloodread_v030_cold_md": {
+          "n": 1011,
+          "pass_rate_pct": 100.0,
+          "total_s": 3.284,
+          "mean_ms": 3.248,
+          "p50_ms": 2.907,
+          "p95_ms": 5.592,
+          "p99_ms": 9.639,
+          "max_ms": 30.625
+        },
+        "pdf_oxide_warm_md": {
+          "n": 1011,
+          "pass_rate_pct": 100.0,
+          "total_s": 17.244,
+          "mean_ms": 17.057,
+          "p50_ms": 12.287,
+          "p95_ms": 42.897,
+          "p99_ms": 100.557,
+          "max_ms": 490.014
+        },
+        "pdf_oxide_warm_text": {
+          "n": 1011,
+          "pass_rate_pct": 100.0,
+          "total_s": 12.811,
+          "mean_ms": 12.671,
+          "p50_ms": 9.235,
+          "p95_ms": 33.204,
+          "p99_ms": 71.112,
+          "max_ms": 273.191
+        },
+        "pymupdf_warm_text": {
+          "n": 1011,
+          "pass_rate_pct": 100.0,
+          "total_s": 8.12,
+          "mean_ms": 8.031,
+          "p50_ms": 6.682,
+          "p95_ms": 16.985,
+          "p99_ms": 30.838,
+          "max_ms": 127.015
+        }
+      },
+      "paired_vs_bloodread_cold": {
+        "pdf_oxide_warm_md": {
+          "paired_docs": 1011,
+          "bloodread_wins": 893,
+          "bloodread_win_pct": 88.3,
+          "median_ratio_x": 4.15,
+          "mean_ratio_x": 4.84,
+          "total_ratio_x": 5.25
+        },
+        "pdf_oxide_warm_text": {
+          "paired_docs": 1011,
+          "bloodread_wins": 874,
+          "bloodread_win_pct": 86.4,
+          "median_ratio_x": 3.11,
+          "mean_ratio_x": 3.63,
+          "total_ratio_x": 3.9
+        },
+        "pymupdf_warm_text": {
+          "paired_docs": 1011,
+          "bloodread_wins": 934,
+          "bloodread_win_pct": 92.4,
+          "median_ratio_x": 2.31,
+          "mean_ratio_x": 2.42,
+          "total_ratio_x": 2.47
+        }
+      }
+    }
+  }
+}

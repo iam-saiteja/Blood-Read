@@ -1,0 +1,2380 @@
+{
+  "corpus": "Unstructured-IO/unstructured/example-docs",
+  "bloodread_mode": "cold CLI per file",
+  "markitdown_mode": "warm in-process Python",
+  "total_files": 114,
+  "common_ok": 109,
+  "bloodread_total_ok": 113,
+  "markitdown_total_ok": 109,
+  "bloodread_common_ms": 6208.4,
+  "markitdown_common_ms": 73889.04,
+  "overall_speedup": 11.9,
+  "by_format": {
+    "csv": {
+      "files": 10,
+      "bloodread": {
+        "ok": 10,
+        "fail": 0,
+        "total_ms": 435.43,
+        "median_ms": 26.43,
+        "total_bytes": 65719,
+        "headings": 0,
+        "tables": 10
+      },
+      "markitdown": {
+        "ok": 10,
+        "fail": 0,
+        "total_ms": 123.4,
+        "median_ms": 5.28,
+        "total_bytes": 65617,
+        "headings": 0,
+        "tables": 10
+      },
+      "speedup_on_common_ok": 0.3
+    },
+    "docx": {
+      "files": 20,
+      "bloodread": {
+        "ok": 20,
+        "fail": 0,
+        "total_ms": 1188.17,
+        "median_ms": 66.31,
+        "total_bytes": 836989,
+        "headings": 299,
+        "tables": 15
+      },
+      "markitdown": {
+        "ok": 20,
+        "fail": 0,
+        "total_ms": 16370.95,
+        "median_ms": 138.14,
+        "total_bytes": 835924,
+        "headings": 299,
+        "tables": 15
+      },
+      "speedup_on_common_ok": 13.8
+    },
+    "epub": {
+      "files": 3,
+      "bloodread": {
+        "ok": 3,
+        "fail": 0,
+        "total_ms": 277.93,
+        "median_ms": 64.2,
+        "total_bytes": 359855,
+        "headings": 45,
+        "tables": 22
+      },
+      "markitdown": {
+        "ok": 3,
+        "fail": 0,
+        "total_ms": 450.12,
+        "median_ms": 108.11,
+        "total_bytes": 365672,
+        "headings": 45,
+        "tables": 22
+      },
+      "speedup_on_common_ok": 1.6
+    },
+    "html": {
+      "files": 17,
+      "bloodread": {
+        "ok": 17,
+        "fail": 0,
+        "total_ms": 850.94,
+        "median_ms": 55.24,
+        "total_bytes": 2405624,
+        "headings": 7,
+        "tables": 523
+      },
+      "markitdown": {
+        "ok": 17,
+        "fail": 0,
+        "total_ms": 9584.15,
+        "median_ms": 72.01,
+        "total_bytes": 1158560,
+        "headings": 13,
+        "tables": 281
+      },
+      "speedup_on_common_ok": 11.3
+    },
+    "pdf": {
+      "files": 41,
+      "bloodread": {
+        "ok": 41,
+        "fail": 0,
+        "total_ms": 3130.72,
+        "median_ms": 68.09,
+        "total_bytes": 2550856,
+        "headings": 4125,
+        "tables": 667
+      },
+      "markitdown": {
+        "ok": 37,
+        "fail": 4,
+        "total_ms": 43800.38,
+        "median_ms": 241.68,
+        "total_bytes": 1716727,
+        "headings": 3,
+        "tables": 1903
+      },
+      "speedup_on_common_ok": 18.6
+    },
+    "pptx": {
+      "files": 12,
+      "bloodread": {
+        "ok": 12,
+        "fail": 0,
+        "total_ms": 619.4,
+        "median_ms": 55.55,
+        "total_bytes": 237895,
+        "headings": 387,
+        "tables": 11
+      },
+      "markitdown": {
+        "ok": 12,
+        "fail": 0,
+        "total_ms": 2668.02,
+        "median_ms": 46.88,
+        "total_bytes": 251595,
+        "headings": 291,
+        "tables": 11
+      },
+      "speedup_on_common_ok": 4.3
+    },
+    "tsv": {
+      "files": 2,
+      "bloodread": {
+        "ok": 2,
+        "fail": 0,
+        "total_ms": 42.56,
+        "median_ms": 21.28,
+        "total_bytes": 324,
+        "headings": 0,
+        "tables": 2
+      },
+      "markitdown": {
+        "ok": 2,
+        "fail": 0,
+        "total_ms": 11.59,
+        "median_ms": 5.79,
+        "total_bytes": 192,
+        "headings": 0,
+        "tables": 0
+      },
+      "speedup_on_common_ok": 0.3
+    },
+    "xlsx": {
+      "files": 9,
+      "bloodread": {
+        "ok": 8,
+        "fail": 1,
+        "total_ms": 441.76,
+        "median_ms": 61.64,
+        "total_bytes": 16422,
+        "headings": 14,
+        "tables": 13
+      },
+      "markitdown": {
+        "ok": 8,
+        "fail": 1,
+        "total_ms": 880.43,
+        "median_ms": 53.62,
+        "total_bytes": 20576,
+        "headings": 14,
+        "tables": 13
+      },
+      "speedup_on_common_ok": 2.0
+    }
+  },
+  "bloodread_failures": [
+    {
+      "file": "password_protected.xlsx",
+      "format": "xlsx",
+      "error": "bloodread: invalid or corrupted archive"
+    }
+  ],
+  "markitdown_failures": [
+    {
+      "file": "password_protected.xlsx",
+      "format": "xlsx",
+      "error": "File conversion failed after 1 attempts:\n - XlsxConverter threw BadZipFile with message: File is not a zip file\n"
+    },
+    {
+      "file": "pdf/DA-619p.pdf",
+      "format": "pdf",
+      "error": "PDF total character limit exceeded"
+    },
+    {
+      "file": "pdf/invalid-pdf-structure-pdfminer-entire-doc.pdf",
+      "format": "pdf",
+      "error": "File conversion failed after 1 attempts:\n - PdfConverter threw PSSyntaxError with message: Invalid dictionary construct: [/'Producer', b'pdfTeX-1.40.21', /b'Collaborative', /b'Neural', /b'Rendering', "
+    },
+    {
+      "file": "pdf/password.pdf",
+      "format": "pdf",
+      "error": "File conversion failed after 1 attempts:\n - PdfConverter threw PDFPasswordIncorrect with message: \n"
+    },
+    {
+      "file": "pdf/pdf-bad-color-space.pdf",
+      "format": "pdf",
+      "error": "File conversion failed after 1 attempts:\n - PdfConverter threw PDFKeyError with message: \"PDF stream object 46 does not have attribute 'N'\"\n"
+    }
+  ],
+  "files": [
+    {
+      "file": "2023-half-year-analyses-by-segment.xlsx",
+      "format": "xlsx",
+      "size_bytes": 38442,
+      "bloodread": {
+        "ok": true,
+        "ms": 8.043184999678488,
+        "bytes": 8770,
+        "headings": 5,
+        "tables": 5
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 325.9648240000388,
+        "bytes": 11792,
+        "headings": 5,
+        "tables": 5
+      }
+    },
+    {
+      "file": "category-level.docx",
+      "format": "docx",
+      "size_bytes": 11220,
+      "bloodread": {
+        "ok": true,
+        "ms": 3.676629999972647,
+        "bytes": 1601,
+        "headings": 3,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 137.16509400001087,
+        "bytes": 1597,
+        "headings": 3,
+        "tables": 0
+      }
+    },
+    {
+      "file": "contains-pictures.docx",
+      "format": "docx",
+      "size_bytes": 95087,
+      "bloodread": {
+        "ok": true,
+        "ms": 66.7299639999328,
+        "bytes": 640,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 121.79396999999881,
+        "bytes": 787,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "csv-with-escaped-commas.csv",
+      "format": "csv",
+      "size_bytes": 38,
+      "bloodread": {
+        "ok": true,
+        "ms": 2.401014000042778,
+        "bytes": 102,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 20.941423999829567,
+        "bytes": 101,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "csv-with-line-delimiter.csv",
+      "format": "csv",
+      "size_bytes": 35,
+      "bloodread": {
+        "ok": true,
+        "ms": 18.070809000164445,
+        "bytes": 65,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 4.408304000207863,
+        "bytes": 64,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "csv-with-long-lines.csv",
+      "format": "csv",
+      "size_bytes": 53566,
+      "bloodread": {
+        "ok": true,
+        "ms": 17.483070999787742,
+        "bytes": 63950,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 36.20318200000838,
+        "bytes": 63949,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "docx-hdrftr.docx",
+      "format": "docx",
+      "size_bytes": 21106,
+      "bloodread": {
+        "ok": true,
+        "ms": 75.12754399976984,
+        "bytes": 14,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 80.68750400025237,
+        "bytes": 13,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "docx-shapes.docx",
+      "format": "docx",
+      "size_bytes": 5950,
+      "bloodread": {
+        "ok": true,
+        "ms": 54.75597900021967,
+        "bytes": 135,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 79.68574599999556,
+        "bytes": 166,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "docx-tables.docx",
+      "format": "docx",
+      "size_bytes": 12725,
+      "bloodread": {
+        "ok": true,
+        "ms": 54.60381700004291,
+        "bytes": 331,
+        "headings": 0,
+        "tables": 3
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 239.14552799988087,
+        "bytes": 349,
+        "headings": 0,
+        "tables": 3
+      }
+    },
+    {
+      "file": "duplicate-paragraphs.docx",
+      "format": "docx",
+      "size_bytes": 36653,
+      "bloodread": {
+        "ok": true,
+        "ms": 55.806178000239015,
+        "bytes": 102,
+        "headings": 1,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 358.7306479998915,
+        "bytes": 101,
+        "headings": 1,
+        "tables": 0
+      }
+    },
+    {
+      "file": "emoji.xlsx",
+      "format": "xlsx",
+      "size_bytes": 4700,
+      "bloodread": {
+        "ok": true,
+        "ms": 55.52590500019505,
+        "bytes": 32,
+        "headings": 1,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 26.471513000160485,
+        "bytes": 45,
+        "headings": 1,
+        "tables": 1
+      }
+    },
+    {
+      "file": "empty.xlsx",
+      "format": "xlsx",
+      "size_bytes": 8195,
+      "bloodread": {
+        "ok": true,
+        "ms": 73.62706699996124,
+        "bytes": 10,
+        "headings": 1,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 12.249161999989155,
+        "bytes": 16,
+        "headings": 1,
+        "tables": 0
+      }
+    },
+    {
+      "file": "example-10k-1p.html",
+      "format": "html",
+      "size_bytes": 44626,
+      "bloodread": {
+        "ok": true,
+        "ms": 32.431342000109,
+        "bytes": 5497,
+        "headings": 0,
+        "tables": 4
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 78.17687400029172,
+        "bytes": 4984,
+        "headings": 0,
+        "tables": 4
+      }
+    },
+    {
+      "file": "example-10k-230p.html",
+      "format": "html",
+      "size_bytes": 12283535,
+      "bloodread": {
+        "ok": true,
+        "ms": 80.83203099977254,
+        "bytes": 1192174,
+        "headings": 0,
+        "tables": 420
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 5660.051757000019,
+        "bytes": 213331,
+        "headings": 0,
+        "tables": 84
+      }
+    },
+    {
+      "file": "example-10k-utf-16.html",
+      "format": "html",
+      "size_bytes": 4913416,
+      "bloodread": {
+        "ok": true,
+        "ms": 37.576985000214336,
+        "bytes": 491336,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 1394.7544409998045,
+        "bytes": 213331,
+        "headings": 0,
+        "tables": 84
+      }
+    },
+    {
+      "file": "example-10k.html",
+      "format": "html",
+      "size_bytes": 2456707,
+      "bloodread": {
+        "ok": true,
+        "ms": 84.14624599981835,
+        "bytes": 238434,
+        "headings": 0,
+        "tables": 84
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 1834.2471870000736,
+        "bytes": 213331,
+        "headings": 0,
+        "tables": 84
+      }
+    },
+    {
+      "file": "example-list-items-multiple.docx",
+      "format": "docx",
+      "size_bytes": 18793,
+      "bloodread": {
+        "ok": true,
+        "ms": 67.877345999932,
+        "bytes": 603,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 146.73458300012499,
+        "bytes": 641,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "example-steelJIS-datasheet-utf-16.html",
+      "format": "html",
+      "size_bytes": 24346,
+      "bloodread": {
+        "ok": true,
+        "ms": 61.36581500004468,
+        "bytes": 10322,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 72.00568500002191,
+        "bytes": 3678,
+        "headings": 1,
+        "tables": 11
+      }
+    },
+    {
+      "file": "example-steelJIS-datasheet.html",
+      "format": "html",
+      "size_bytes": 12184,
+      "bloodread": {
+        "ok": true,
+        "ms": 68.37736100032998,
+        "bytes": 2082,
+        "headings": 1,
+        "tables": 12
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 100.4871639997873,
+        "bytes": 3678,
+        "headings": 1,
+        "tables": 11
+      }
+    },
+    {
+      "file": "example-with-scripts.html",
+      "format": "html",
+      "size_bytes": 115386,
+      "bloodread": {
+        "ok": true,
+        "ms": 67.52358099993216,
+        "bytes": 0,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 121.28455700030827,
+        "bytes": 44860,
+        "headings": 3,
+        "tables": 1
+      }
+    },
+    {
+      "file": "fake-doc-emphasized-text.docx",
+      "format": "docx",
+      "size_bytes": 13063,
+      "bloodread": {
+        "ok": true,
+        "ms": 55.3484289998778,
+        "bytes": 160,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 98.70738300014636,
+        "bytes": 213,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "fake-html-cp1252.html",
+      "format": "html",
+      "size_bytes": 901,
+      "bloodread": {
+        "ok": true,
+        "ms": 4.804271000011795,
+        "bytes": 900,
+        "headings": 1,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 111.25247500012847,
+        "bytes": 869,
+        "headings": 1,
+        "tables": 0
+      }
+    },
+    {
+      "file": "fake-html-lang-de.html",
+      "format": "html",
+      "size_bytes": 93,
+      "bloodread": {
+        "ok": true,
+        "ms": 2.7857630002472433,
+        "bytes": 73,
+        "headings": 1,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 56.800092999765184,
+        "bytes": 72,
+        "headings": 1,
+        "tables": 0
+      }
+    },
+    {
+      "file": "fake-html-pre.htm",
+      "format": "html",
+      "size_bytes": 461941,
+      "bloodread": {
+        "ok": true,
+        "ms": 99.72462899986567,
+        "bytes": 460435,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 82.17169999988982,
+        "bytes": 455447,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "fake-html-with-base64-image.html",
+      "format": "html",
+      "size_bytes": 9154,
+      "bloodread": {
+        "ok": true,
+        "ms": 55.23615399988557,
+        "bytes": 10,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 7.197756000095978,
+        "bytes": 58,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "fake-html-with-duplicate-elements.html",
+      "format": "html",
+      "size_bytes": 380,
+      "bloodread": {
+        "ok": true,
+        "ms": 19.778686999870843,
+        "bytes": 0,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 7.062300999677973,
+        "bytes": 116,
+        "headings": 2,
+        "tables": 0
+      }
+    },
+    {
+      "file": "fake-html-with-footer-and-header.html",
+      "format": "html",
+      "size_bytes": 175,
+      "bloodread": {
+        "ok": true,
+        "ms": 32.34173800001372,
+        "bytes": 56,
+        "headings": 1,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 6.083449000016117,
+        "bytes": 39,
+        "headings": 1,
+        "tables": 0
+      }
+    },
+    {
+      "file": "fake-html-with-image-from-url.html",
+      "format": "html",
+      "size_bytes": 131,
+      "bloodread": {
+        "ok": true,
+        "ms": 30.46733499968468,
+        "bytes": 10,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 5.277376000321965,
+        "bytes": 92,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "fake-html.html",
+      "format": "html",
+      "size_bytes": 665,
+      "bloodread": {
+        "ok": true,
+        "ms": 89.85417299982146,
+        "bytes": 376,
+        "headings": 3,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 8.980766000149742,
+        "bytes": 370,
+        "headings": 3,
+        "tables": 1
+      }
+    },
+    {
+      "file": "fake-power-point-malformed.pptx",
+      "format": "pptx",
+      "size_bytes": 37138,
+      "bloodread": {
+        "ok": true,
+        "ms": 27.77783100009401,
+        "bytes": 40,
+        "headings": 1,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 16.65450200016494,
+        "bytes": 62,
+        "headings": 1,
+        "tables": 0
+      }
+    },
+    {
+      "file": "fake-power-point-many-pages.pptx",
+      "format": "pptx",
+      "size_bytes": 34855,
+      "bloodread": {
+        "ok": true,
+        "ms": 22.88825999994515,
+        "bytes": 26,
+        "headings": 2,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 40.13076599994747,
+        "bytes": 68,
+        "headings": 2,
+        "tables": 0
+      }
+    },
+    {
+      "file": "fake-power-point-table.pptx",
+      "format": "pptx",
+      "size_bytes": 39894,
+      "bloodread": {
+        "ok": true,
+        "ms": 74.91653600027348,
+        "bytes": 160,
+        "headings": 1,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 47.30782900014674,
+        "bytes": 182,
+        "headings": 1,
+        "tables": 1
+      }
+    },
+    {
+      "file": "fake-power-point.pptx",
+      "format": "pptx",
+      "size_bytes": 38412,
+      "bloodread": {
+        "ok": true,
+        "ms": 83.24487899972155,
+        "bytes": 206,
+        "headings": 1,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 41.46518000015931,
+        "bytes": 224,
+        "headings": 1,
+        "tables": 0
+      }
+    },
+    {
+      "file": "fake.docx",
+      "format": "docx",
+      "size_bytes": 36602,
+      "bloodread": {
+        "ok": true,
+        "ms": 72.17900700015889,
+        "bytes": 28,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 380.03116200025033,
+        "bytes": 27,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "fake_table.docx",
+      "format": "docx",
+      "size_bytes": 12392,
+      "bloodread": {
+        "ok": true,
+        "ms": 88.11009700002614,
+        "bytes": 95,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 97.5720880001063,
+        "bytes": 124,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "grid_offset_error.docx",
+      "format": "docx",
+      "size_bytes": 828943,
+      "bloodread": {
+        "ok": true,
+        "ms": 33.89595500038922,
+        "bytes": 102,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 462.94261100001677,
+        "bytes": 53,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "group-shapes-nested.pptx",
+      "format": "pptx",
+      "size_bytes": 38318,
+      "bloodread": {
+        "ok": true,
+        "ms": 66.16844099971786,
+        "bytes": 32,
+        "headings": 1,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 86.63923599988266,
+        "bytes": 47,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "handbook-1p-no-rendered-page-breaks.docx",
+      "format": "docx",
+      "size_bytes": 10182,
+      "bloodread": {
+        "ok": true,
+        "ms": 81.13534399990385,
+        "bytes": 3510,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 150.6514050001897,
+        "bytes": 3500,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "handbook-1p.docx",
+      "format": "docx",
+      "size_bytes": 10203,
+      "bloodread": {
+        "ok": true,
+        "ms": 28.152523999779078,
+        "bytes": 3510,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 139.10750099967117,
+        "bytes": 3500,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "handbook-872p.docx",
+      "format": "docx",
+      "size_bytes": 482883,
+      "bloodread": {
+        "ok": true,
+        "ms": 91.10063700018145,
+        "bytes": 821177,
+        "headings": 294,
+        "tables": 2
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 12879.186681000192,
+        "bytes": 820025,
+        "headings": 294,
+        "tables": 2
+      }
+    },
+    {
+      "file": "hlink-meta.docx",
+      "format": "docx",
+      "size_bytes": 12080,
+      "bloodread": {
+        "ok": true,
+        "ms": 65.88460100010707,
+        "bytes": 286,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 205.64144699983444,
+        "bytes": 420,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "ideas-page.html",
+      "format": "html",
+      "size_bytes": 6161,
+      "bloodread": {
+        "ok": true,
+        "ms": 66.03346599968063,
+        "bytes": 821,
+        "headings": 0,
+        "tables": 2
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 32.11154000018723,
+        "bytes": 1207,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "language-docs/eng_spa.xlsx",
+      "format": "xlsx",
+      "size_bytes": 6277,
+      "bloodread": {
+        "ok": true,
+        "ms": 90.42932900001688,
+        "bytes": 944,
+        "headings": 2,
+        "tables": 2
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 38.01922699994975,
+        "bytes": 936,
+        "headings": 2,
+        "tables": 2
+      }
+    },
+    {
+      "file": "language-docs/eng_spa_mult.docx",
+      "format": "docx",
+      "size_bytes": 6424,
+      "bloodread": {
+        "ok": true,
+        "ms": 72.06582100025116,
+        "bytes": 3098,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 45.67514800010031,
+        "bytes": 3097,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "language-docs/eng_spa_mult.epub",
+      "format": "epub",
+      "size_bytes": 2260,
+      "bloodread": {
+        "ok": true,
+        "ms": 64.20403499987515,
+        "bytes": 3098,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 9.376499999689258,
+        "bytes": 3197,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "language-docs/eng_spa_mult.html",
+      "format": "html",
+      "size_bytes": 3265,
+      "bloodread": {
+        "ok": true,
+        "ms": 17.664274999788177,
+        "bytes": 3098,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 6.200929999977234,
+        "bytes": 3097,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "language-docs/eng_spa_mult.pptx",
+      "format": "pptx",
+      "size_bytes": 46537,
+      "bloodread": {
+        "ok": true,
+        "ms": 32.151530000192,
+        "bytes": 3169,
+        "headings": 6,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 46.442400999694655,
+        "bytes": 3277,
+        "headings": 1,
+        "tables": 0
+      }
+    },
+    {
+      "file": "language-docs/fr_olap-first-last.pdf",
+      "format": "pdf",
+      "size_bytes": 72687,
+      "bloodread": {
+        "ok": true,
+        "ms": 70.12453300012567,
+        "bytes": 5702,
+        "headings": 3,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 321.9896730001892,
+        "bytes": 6211,
+        "headings": 0,
+        "tables": 4
+      }
+    },
+    {
+      "file": "language-docs/fr_olap.pdf",
+      "format": "pdf",
+      "size_bytes": 433740,
+      "bloodread": {
+        "ok": true,
+        "ms": 74.61372900024799,
+        "bytes": 36374,
+        "headings": 18,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 1722.272546000113,
+        "bytes": 36900,
+        "headings": 0,
+        "tables": 11
+      }
+    },
+    {
+      "file": "more-than-1k-cells.xlsx",
+      "format": "xlsx",
+      "size_bytes": 7055,
+      "bloodread": {
+        "ok": true,
+        "ms": 66.43392500018308,
+        "bytes": 4409,
+        "headings": 1,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 273.2002009997814,
+        "bytes": 4473,
+        "headings": 1,
+        "tables": 1
+      }
+    },
+    {
+      "file": "page-breaks.docx",
+      "format": "docx",
+      "size_bytes": 14584,
+      "bloodread": {
+        "ok": true,
+        "ms": 55.175175000385934,
+        "bytes": 534,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 112.67280499987464,
+        "bytes": 570,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "password_protected.xlsx",
+      "format": "xlsx",
+      "size_bytes": 8192,
+      "bloodread": {
+        "ok": false,
+        "ms": 54.81471200027954,
+        "error": "bloodread: invalid or corrupted archive"
+      },
+      "markitdown": {
+        "ok": false,
+        "ms": 6.147612999939156,
+        "error": "File conversion failed after 1 attempts:\n - XlsxConverter threw BadZipFile with message: File is not a zip file\n"
+      }
+    },
+    {
+      "file": "pdf/DA-1p.pdf",
+      "format": "pdf",
+      "size_bytes": 440990,
+      "bloodread": {
+        "ok": true,
+        "ms": 94.14209599981405,
+        "bytes": 2718,
+        "headings": 4,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 341.52353900026355,
+        "bytes": 2734,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/DA-619p.pdf",
+      "format": "pdf",
+      "size_bytes": 2904266,
+      "bloodread": {
+        "ok": true,
+        "ms": 569.9914090000675,
+        "bytes": 1811278,
+        "headings": 1919,
+        "tables": 2
+      },
+      "markitdown": {
+        "ok": false,
+        "ms": 127705.88199700024,
+        "error": "PDF total character limit exceeded"
+      }
+    },
+    {
+      "file": "pdf/a1977-backus-p21.pdf",
+      "format": "pdf",
+      "size_bytes": 100368,
+      "bloodread": {
+        "ok": true,
+        "ms": 69.62403700026698,
+        "bytes": 4939,
+        "headings": 0,
+        "tables": 2
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 408.2945749996725,
+        "bytes": 10976,
+        "headings": 0,
+        "tables": 23
+      }
+    },
+    {
+      "file": "pdf/all-number-table.pdf",
+      "format": "pdf",
+      "size_bytes": 16769,
+      "bloodread": {
+        "ok": true,
+        "ms": 55.67225200002213,
+        "bytes": 141,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 108.33556299985503,
+        "bytes": 95,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/chevron-page.pdf",
+      "format": "pdf",
+      "size_bytes": 910813,
+      "bloodread": {
+        "ok": true,
+        "ms": 58.393918000092526,
+        "bytes": 704,
+        "headings": 7,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 124.30698300022414,
+        "bytes": 841,
+        "headings": 0,
+        "tables": 2
+      }
+    },
+    {
+      "file": "pdf/copy-protected.pdf",
+      "format": "pdf",
+      "size_bytes": 270117,
+      "bloodread": {
+        "ok": true,
+        "ms": 58.44780699999319,
+        "bytes": 0,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 411.4366250000785,
+        "bytes": 6926,
+        "headings": 0,
+        "tables": 9
+      }
+    },
+    {
+      "file": "pdf/embedded-cmap-cidfont.pdf",
+      "format": "pdf",
+      "size_bytes": 2126,
+      "bloodread": {
+        "ok": true,
+        "ms": 69.68990699988353,
+        "bytes": 81,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 41.381459000149334,
+        "bytes": 22,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/embedded-images-tables.pdf",
+      "format": "pdf",
+      "size_bytes": 109798,
+      "bloodread": {
+        "ok": true,
+        "ms": 86.95414500016341,
+        "bytes": 1754,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 148.1758249997256,
+        "bytes": 2053,
+        "headings": 0,
+        "tables": 4
+      }
+    },
+    {
+      "file": "pdf/embedded-images.pdf",
+      "format": "pdf",
+      "size_bytes": 167181,
+      "bloodread": {
+        "ok": true,
+        "ms": 4.057942000144976,
+        "bytes": 1125,
+        "headings": 3,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 221.439628999633,
+        "bytes": 1234,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/embedded-link.pdf",
+      "format": "pdf",
+      "size_bytes": 15804,
+      "bloodread": {
+        "ok": true,
+        "ms": 73.28165299986722,
+        "bytes": 373,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 111.94029499984026,
+        "bytes": 377,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/emphasis-text.pdf",
+      "format": "pdf",
+      "size_bytes": 16576,
+      "bloodread": {
+        "ok": true,
+        "ms": 56.97076200021911,
+        "bytes": 41,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 183.20184100002734,
+        "bytes": 42,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/failure-after-repair.pdf",
+      "format": "pdf",
+      "size_bytes": 1098827,
+      "bloodread": {
+        "ok": true,
+        "ms": 111.95090199998958,
+        "bytes": 107924,
+        "headings": 64,
+        "tables": 13
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 12496.936388999984,
+        "bytes": 116312,
+        "headings": 0,
+        "tables": 24
+      }
+    },
+    {
+      "file": "pdf/fake-bold-sample.pdf",
+      "format": "pdf",
+      "size_bytes": 2125,
+      "bloodread": {
+        "ok": true,
+        "ms": 68.09361200021158,
+        "bytes": 0,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 241.68216599991865,
+        "bytes": 448,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/fake-memo-with-duplicate-page.pdf",
+      "format": "pdf",
+      "size_bytes": 11468,
+      "bloodread": {
+        "ok": true,
+        "ms": 4.002458999821101,
+        "bytes": 418,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 121.90427700033979,
+        "bytes": 415,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/fake-memo.pdf",
+      "format": "pdf",
+      "size_bytes": 13374,
+      "bloodread": {
+        "ok": true,
+        "ms": 67.13021399991703,
+        "bytes": 206,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 74.98208600009093,
+        "bytes": 207,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/figure-overlay-text.pdf",
+      "format": "pdf",
+      "size_bytes": 1786,
+      "bloodread": {
+        "ok": true,
+        "ms": 88.8462719999552,
+        "bytes": 0,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 34.12321800033169,
+        "bytes": 23,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/header-test-doc.pdf",
+      "format": "pdf",
+      "size_bytes": 25602,
+      "bloodread": {
+        "ok": true,
+        "ms": 66.1161739999443,
+        "bytes": 69,
+        "headings": 1,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 80.00963499989666,
+        "bytes": 66,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/interface-config-guide-p93.pdf",
+      "format": "pdf",
+      "size_bytes": 104337,
+      "bloodread": {
+        "ok": true,
+        "ms": 56.3354440000694,
+        "bytes": 2031,
+        "headings": 1,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 532.2274170002856,
+        "bytes": 2154,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/invalid-pdf-structure-pdfminer-entire-doc.pdf",
+      "format": "pdf",
+      "size_bytes": 6033190,
+      "bloodread": {
+        "ok": true,
+        "ms": 77.64029400004802,
+        "bytes": 48023,
+        "headings": 29,
+        "tables": 5
+      },
+      "markitdown": {
+        "ok": false,
+        "ms": 59.28864599991357,
+        "error": "File conversion failed after 1 attempts:\n - PdfConverter threw PSSyntaxError with message: Invalid dictionary construct: [/'Producer', b'pdfTeX-1.40.21', /b'Collaborative', /b'Neural', /b'Rendering', "
+      }
+    },
+    {
+      "file": "pdf/invalid-pdf-structure-pdfminer-one-page.pdf",
+      "format": "pdf",
+      "size_bytes": 1257008,
+      "bloodread": {
+        "ok": true,
+        "ms": 91.10484600023483,
+        "bytes": 21984,
+        "headings": 94,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 1936.2200030000167,
+        "bytes": 10793,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/korean-text-with-tables.pdf",
+      "format": "pdf",
+      "size_bytes": 88314,
+      "bloodread": {
+        "ok": true,
+        "ms": 67.48781400028747,
+        "bytes": 2965,
+        "headings": 4,
+        "tables": 2
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 238.9061529997889,
+        "bytes": 3682,
+        "headings": 0,
+        "tables": 9
+      }
+    },
+    {
+      "file": "pdf/layout-parser-paper-fast.pdf",
+      "format": "pdf",
+      "size_bytes": 172270,
+      "bloodread": {
+        "ok": true,
+        "ms": 57.426692999797524,
+        "bytes": 5519,
+        "headings": 2,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 296.84668899972166,
+        "bytes": 6924,
+        "headings": 0,
+        "tables": 9
+      }
+    },
+    {
+      "file": "pdf/layout-parser-paper-tables.pdf",
+      "format": "pdf",
+      "size_bytes": 230381,
+      "bloodread": {
+        "ok": true,
+        "ms": 58.90194999983578,
+        "bytes": 7091,
+        "headings": 4,
+        "tables": 2
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 536.1782159998256,
+        "bytes": 9532,
+        "headings": 0,
+        "tables": 15
+      }
+    },
+    {
+      "file": "pdf/layout-parser-paper-with-empty-pages.pdf",
+      "format": "pdf",
+      "size_bytes": 284864,
+      "bloodread": {
+        "ok": true,
+        "ms": 61.68208799999775,
+        "bytes": 5555,
+        "headings": 2,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 390.08203900039007,
+        "bytes": 6926,
+        "headings": 0,
+        "tables": 9
+      }
+    },
+    {
+      "file": "pdf/layout-parser-paper-with-table.pdf",
+      "format": "pdf",
+      "size_bytes": 171925,
+      "bloodread": {
+        "ok": true,
+        "ms": 22.387681999589404,
+        "bytes": 2802,
+        "headings": 1,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 223.1480659997942,
+        "bytes": 4595,
+        "headings": 0,
+        "tables": 7
+      }
+    },
+    {
+      "file": "pdf/layout-parser-paper.pdf",
+      "format": "pdf",
+      "size_bytes": 4686220,
+      "bloodread": {
+        "ok": true,
+        "ms": 73.74777600034577,
+        "bytes": 42271,
+        "headings": 15,
+        "tables": 3
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 2439.345923000019,
+        "bytes": 55342,
+        "headings": 0,
+        "tables": 70
+      }
+    },
+    {
+      "file": "pdf/list-item-example.pdf",
+      "format": "pdf",
+      "size_bytes": 48981,
+      "bloodread": {
+        "ok": true,
+        "ms": 56.77380199995241,
+        "bytes": 2641,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 448.58382900019933,
+        "bytes": 2910,
+        "headings": 0,
+        "tables": 2
+      }
+    },
+    {
+      "file": "pdf/loremipsum-flat.pdf",
+      "format": "pdf",
+      "size_bytes": 508171,
+      "bloodread": {
+        "ok": true,
+        "ms": 67.57207999999082,
+        "bytes": 0,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 56.073050999657426,
+        "bytes": 0,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/multi-column-2p.pdf",
+      "format": "pdf",
+      "size_bytes": 194794,
+      "bloodread": {
+        "ok": true,
+        "ms": 77.05560900012642,
+        "bytes": 8917,
+        "headings": 7,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 509.5691850001458,
+        "bytes": 16189,
+        "headings": 0,
+        "tables": 26
+      }
+    },
+    {
+      "file": "pdf/multi-column.pdf",
+      "format": "pdf",
+      "size_bytes": 383508,
+      "bloodread": {
+        "ok": true,
+        "ms": 78.06033799988654,
+        "bytes": 56900,
+        "headings": 37,
+        "tables": 7
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 2694.97183600015,
+        "bytes": 117125,
+        "headings": 3,
+        "tables": 206
+      }
+    },
+    {
+      "file": "pdf/negative-coords.pdf",
+      "format": "pdf",
+      "size_bytes": 120136,
+      "bloodread": {
+        "ok": true,
+        "ms": 69.93268799988073,
+        "bytes": 2033,
+        "headings": 2,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 396.81928099980723,
+        "bytes": 2022,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/password.pdf",
+      "format": "pdf",
+      "size_bytes": 14179,
+      "bloodread": {
+        "ok": true,
+        "ms": 31.351598000128433,
+        "bytes": 0,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": false,
+        "ms": 37.605210000037914,
+        "error": "File conversion failed after 1 attempts:\n - PdfConverter threw PDFPasswordIncorrect with message: \n"
+      }
+    },
+    {
+      "file": "pdf/pdf-bad-color-space.pdf",
+      "format": "pdf",
+      "size_bytes": 189651,
+      "bloodread": {
+        "ok": true,
+        "ms": 99.54049399993892,
+        "bytes": 3456,
+        "headings": 23,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": false,
+        "ms": 16.046015000029,
+        "error": "File conversion failed after 1 attempts:\n - PdfConverter threw PDFKeyError with message: \"PDF stream object 46 does not have attribute 'N'\"\n"
+      }
+    },
+    {
+      "file": "pdf/pdf-with-ocr-text.pdf",
+      "format": "pdf",
+      "size_bytes": 446834,
+      "bloodread": {
+        "ok": true,
+        "ms": 19.423334999828512,
+        "bytes": 1110,
+        "headings": 2,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 167.0272180003849,
+        "bytes": 1315,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/pdf2image-memory-error-test-400p.pdf",
+      "format": "pdf",
+      "size_bytes": 3597121,
+      "bloodread": {
+        "ok": true,
+        "ms": 93.95165200021438,
+        "bytes": 363424,
+        "headings": 1882,
+        "tables": 626
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 14604.71911400009,
+        "bytes": 1276855,
+        "headings": 0,
+        "tables": 1430
+      }
+    },
+    {
+      "file": "pdf/reliance.pdf",
+      "format": "pdf",
+      "size_bytes": 290660,
+      "bloodread": {
+        "ok": true,
+        "ms": 70.04637799991542,
+        "bytes": 217,
+        "headings": 1,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 1073.9872560002368,
+        "bytes": 14330,
+        "headings": 0,
+        "tables": 42
+      }
+    },
+    {
+      "file": "pdf/single_table.pdf",
+      "format": "pdf",
+      "size_bytes": 79183,
+      "bloodread": {
+        "ok": true,
+        "ms": 57.318481000038446,
+        "bytes": 0,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 35.52316700006486,
+        "bytes": 0,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "pdf/table-multi-row-column-cells.pdf",
+      "format": "pdf",
+      "size_bytes": 89687,
+      "bloodread": {
+        "ok": true,
+        "ms": 72.09937400011768,
+        "bytes": 0,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 13.42534200011869,
+        "bytes": 0,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "picture.pptx",
+      "format": "pptx",
+      "size_bytes": 20122,
+      "bloodread": {
+        "ok": true,
+        "ms": 4.758456000217848,
+        "bytes": 0,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 66.06730299972696,
+        "bytes": 61,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "rotated-page-90.pdf",
+      "format": "pdf",
+      "size_bytes": 1103,
+      "bloodread": {
+        "ok": true,
+        "ms": 22.774922999815317,
+        "bytes": 70,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 12.788247000116826,
+        "bytes": 151,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "sample-presentation.pptx",
+      "format": "pptx",
+      "size_bytes": 41767,
+      "bloodread": {
+        "ok": true,
+        "ms": 20.17559199975949,
+        "bytes": 612,
+        "headings": 4,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 48.3829310001056,
+        "bytes": 673,
+        "headings": 4,
+        "tables": 1
+      }
+    },
+    {
+      "file": "science-exploration-1p.pptx",
+      "format": "pptx",
+      "size_bytes": 1235192,
+      "bloodread": {
+        "ok": true,
+        "ms": 91.75234200029081,
+        "bytes": 700,
+        "headings": 1,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 101.02434100008395,
+        "bytes": 711,
+        "headings": 1,
+        "tables": 0
+      }
+    },
+    {
+      "file": "science-exploration-369p.pptx",
+      "format": "pptx",
+      "size_bytes": 7371808,
+      "bloodread": {
+        "ok": true,
+        "ms": 44.92888100003256,
+        "bytes": 232762,
+        "headings": 368,
+        "tables": 9
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 2102.2597339997446,
+        "bytes": 246014,
+        "headings": 278,
+        "tables": 9
+      }
+    },
+    {
+      "file": "semicolon-delimited.csv",
+      "format": "csv",
+      "size_bytes": 164,
+      "bloodread": {
+        "ok": true,
+        "ms": 66.62789899974086,
+        "bytes": 209,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 30.260638000072504,
+        "bytes": 208,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "simple.docx",
+      "format": "docx",
+      "size_bytes": 36775,
+      "bloodread": {
+        "ok": true,
+        "ms": 80.22192299995368,
+        "bytes": 186,
+        "headings": 1,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 461.5426059999663,
+        "bytes": 187,
+        "headings": 1,
+        "tables": 0
+      }
+    },
+    {
+      "file": "simple.epub",
+      "format": "epub",
+      "size_bytes": 31662481,
+      "bloodread": {
+        "ok": true,
+        "ms": 150.8996070001558,
+        "bytes": 10062,
+        "headings": 12,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 108.10998599981758,
+        "bytes": 10851,
+        "headings": 12,
+        "tables": 0
+      }
+    },
+    {
+      "file": "simple.pptx",
+      "format": "pptx",
+      "size_bytes": 34865,
+      "bloodread": {
+        "ok": true,
+        "ms": 73.26213499982259,
+        "bytes": 188,
+        "headings": 2,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 27.072307000253204,
+        "bytes": 224,
+        "headings": 2,
+        "tables": 0
+      }
+    },
+    {
+      "file": "single-column.csv",
+      "format": "csv",
+      "size_bytes": 151,
+      "bloodread": {
+        "ok": true,
+        "ms": 88.80331000000297,
+        "bytes": 256,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 5.228962000273896,
+        "bytes": 255,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "stanley-cups-utf-16.csv",
+      "format": "csv",
+      "size_bytes": 174,
+      "bloodread": {
+        "ok": true,
+        "ms": 20.722751999983302,
+        "bytes": 238,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 6.597920999865892,
+        "bytes": 145,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "stanley-cups-with-emoji.csv",
+      "format": "csv",
+      "size_bytes": 114,
+      "bloodread": {
+        "ok": true,
+        "ms": 32.139183999788656,
+        "bytes": 178,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 4.895839000255364,
+        "bytes": 177,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "stanley-cups-with-emoji.tsv",
+      "format": "tsv",
+      "size_bytes": 110,
+      "bloodread": {
+        "ok": true,
+        "ms": 16.900824999993347,
+        "bytes": 178,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 4.689505999976973,
+        "bytes": 108,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "stanley-cups.csv",
+      "format": "csv",
+      "size_bytes": 91,
+      "bloodread": {
+        "ok": true,
+        "ms": 14.856953999696998,
+        "bytes": 146,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 4.4372829997882945,
+        "bytes": 145,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "stanley-cups.tsv",
+      "format": "tsv",
+      "size_bytes": 91,
+      "bloodread": {
+        "ok": true,
+        "ms": 25.65961200025413,
+        "bytes": 146,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 6.899914000314311,
+        "bytes": 84,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "stanley-cups.xlsx",
+      "format": "xlsx",
+      "size_bytes": 6339,
+      "bloodread": {
+        "ok": true,
+        "ms": 21.44587600014347,
+        "bytes": 361,
+        "headings": 2,
+        "tables": 2
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 46.9091270001627,
+        "bytes": 381,
+        "headings": 2,
+        "tables": 2
+      }
+    },
+    {
+      "file": "table-multi-row-column-cells-actual.csv",
+      "format": "csv",
+      "size_bytes": 326,
+      "bloodread": {
+        "ok": true,
+        "ms": 78.4265420002157,
+        "bytes": 432,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 5.091108000215172,
+        "bytes": 431,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "table-semicolon-delimiter.csv",
+      "format": "csv",
+      "size_bytes": 91,
+      "bloodread": {
+        "ok": true,
+        "ms": 95.89793599980112,
+        "bytes": 143,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 5.338510999990831,
+        "bytes": 142,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "tables-with-incomplete-rows.docx",
+      "format": "docx",
+      "size_bytes": 17044,
+      "bloodread": {
+        "ok": true,
+        "ms": 19.01276600028723,
+        "bytes": 748,
+        "headings": 0,
+        "tables": 6
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 106.6283029999795,
+        "bytes": 418,
+        "headings": 0,
+        "tables": 6
+      }
+    },
+    {
+      "file": "teams_chat.docx",
+      "format": "docx",
+      "size_bytes": 1359,
+      "bloodread": {
+        "ok": true,
+        "ms": 67.31038199995965,
+        "bytes": 129,
+        "headings": 0,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 66.64425100007065,
+        "bytes": 136,
+        "headings": 0,
+        "tables": 1
+      }
+    },
+    {
+      "file": "test-image-jpg-mime.pptx",
+      "format": "pptx",
+      "size_bytes": 33400,
+      "bloodread": {
+        "ok": true,
+        "ms": 77.37434300042878,
+        "bytes": 0,
+        "headings": 0,
+        "tables": 0
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 44.57690800018099,
+        "bytes": 52,
+        "headings": 0,
+        "tables": 0
+      }
+    },
+    {
+      "file": "vodafone.xlsx",
+      "format": "xlsx",
+      "size_bytes": 12541,
+      "bloodread": {
+        "ok": true,
+        "ms": 69.42178000008425,
+        "bytes": 1184,
+        "headings": 1,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 60.33632199978456,
+        "bytes": 1571,
+        "headings": 1,
+        "tables": 1
+      }
+    },
+    {
+      "file": "winter-sports.epub",
+      "format": "epub",
+      "size_bytes": 210376,
+      "bloodread": {
+        "ok": true,
+        "ms": 62.8292930000498,
+        "bytes": 346695,
+        "headings": 33,
+        "tables": 22
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 332.6373239997338,
+        "bytes": 351624,
+        "headings": 33,
+        "tables": 22
+      }
+    },
+    {
+      "file": "xlsx-subtable-cases.xlsx",
+      "format": "xlsx",
+      "size_bytes": 9210,
+      "bloodread": {
+        "ok": true,
+        "ms": 56.837176000044565,
+        "bytes": 712,
+        "headings": 1,
+        "tables": 1
+      },
+      "markitdown": {
+        "ok": true,
+        "ms": 97.27470600000743,
+        "bytes": 1362,
+        "headings": 1,
+        "tables": 1
+      }
+    }
+  ]
+}

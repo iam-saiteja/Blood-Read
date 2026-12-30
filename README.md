@@ -4,19 +4,127 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 
 - **Zero external runtime deps:** no Python, no Node, no PyTorch, no Poppler, no LibreOffice.
 - **Tiny footprint (`v0.3.0`):** **`422.3 KB`** (`--opt z`) / **`664.5 KB`** (`--opt 3 --lto full`) stripped native binary, and **`324.1 KB` raw / `113.9 KB` gzip-9** freestanding **WebAssembly (`.wasm`)** with **zero imports**.
-- **Global Top-5 ranking (`v0.3.0`, exact 6-decimal official evaluator):** **`#5 / 16` overall (`0.860897` vs `#6` `marker` `0.860836`)**, **`#4 / 16` on `NID` (`0.9090`)**, **`TEDS 0.7429`** (with universal `colspan`/`rowspan` HTML tables!), **`MHS 0.7705`**, and **`#1 / 16` in speed (`0.666s` / 200 PDFs, `3.33 ms/page`, `16,196×` faster than `marker`)**.
-- **Multi-format out of the box:** parses **`PDF`**, **`DOCX`**, **`XLSX`**, **`PPTX`**, **`EPUB`**, **`HTML`**, **`CSV`**, and **`TSV`** into one canonical AST (`113/114` parsed cold in `2.21s` on `Unstructured-IO/unstructured/example-docs`; only encrypted `password_protected.xlsx` refused).
-- **Predictable complexity:** single-pass `O(n)` streaming scanners, `O(n log n)` layout/table solving, `O(width + spans)` histogram table splitting, reusable `InflateScratch` deflate buffers, zero-copy byte-slice tokens, and bounded extraction caps.
+- **Two clear segments in document parsing:**
+  - **Segment 2 — Lightweight, Deterministic, Zero-ML Parsers *(our category)*:** `bloodread`, `pdf_oxide`, `PyMuPDF` / `PyMuPDF4LLM`, `pypdfium2`, `pypdf`, `pdfplumber`, `MarkItDown`, `OpenDataLoader` (local), `EdgeParse`, `Unstructured` (fast), `LiteParse` (no OCR). **`bloodread v0.3.0` leads this segment on footprint, real-world speed (`1,220` PDFs, `5.88×` faster total than warm `pdf_oxide`, `1,101/1,220` wins), multi-format zero-dep coverage (`113/114`), and born-digital 200-PDF accuracy (`0.860897`, `#1` lightweight).**
+  - **Segment 1 — Heavy ML / VLM / Commercial OCR & Agentic Pipelines *(separate category)*:** `Docling`, `Marker`, `MinerU`, `LlamaParse`, `Reducto`, `Surya OCR 2`, `PaddleOCR-VL`, `ExtractBench` agents. Multi-GB weights or paid APIs that handle **scans, handwriting, charts, formulas → LaTeX, and schema extraction** alongside parsing. Reported separately below for honest cross-segment context (`#5 / 16` overall on 200-PDF `opendataloader-bench`!).
+- **Multi-format out of the box:** parses **`PDF`**, **`DOCX`**, **`XLSX`**, **`PPTX`**, **`EPUB`**, **`HTML`**, **`CSV`**, and **`TSV`** into one canonical AST (`src/ast.blood`).
 
 ---
 
-## Visual Benchmarks
+## Segment 2: Lightweight Zero-ML Benchmark Leaderboards *(Our Category)*
 
-![opendataloader-bench 200 PDFs Overall Accuracy](docs/assets/leaderboard_overall.png)
+### 1. Real-World Speed Showdown — **1,220 PDFs (`pdf_oxide` Alternating-Order Methodology)**
 
-![Pareto Frontier: Speed vs Accuracy on 200 PDFs](docs/assets/speed_vs_score.png)
+> *Reproduces `yfedoseev/pdf_oxide`'s own `benchmarks/speed_claims.json` methodology: alternating execution order per document, best-of-3 on `opendataloader-bench` (200 PDFs) & blind holdout (9 PDFs, 400 pages), best-of-1 on `ParseBench v1` (1,011 enterprise PDFs). **Handicap intentionally left against `bloodread`:** `bloodread v0.3.0` (`664.5 KB`, frozen) ran **cold CLI per document** (OS process spawn + open + XY-cut layout + table solver + `colspan`/`rowspan` HTML + Markdown render), while **every competitor ran warmed in-process** with zero startup cost. Full JSON: [bench/pdf_oxide_style_results.json](bench/pdf_oxide_style_results.json) | Script: [bench/pdf_oxide_style_bench.py](bench/pdf_oxide_style_bench.py).*
+
+![Segment 2 Speed Showdown across 1,220 Real-World PDFs](docs/assets/oxide_style_speed.png)
+
+#### A. `opendataloader-bench` (200 real-world PDFs, best-of-3, alternating order)
+
+| Engine | Pass% | Total | Mean ms | p50 ms | p95 ms | p99 ms | Max ms | `bloodread` wins | Speedup *(med / tot)* |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`bloodread v0.3.0` (cold CLI, MD)** | **`100.0%`** | **`0.473s`** | **`2.36`** | **`2.01`** | **`2.96`** | **`3.63`** | **`55.12`** | — | — |
+| `pdf_oxide` (warm, `to_markdown`) | `100.0%` | `1.844s` | `9.22` | `7.76` | `16.28` | `25.33` | `140.23` | **`199 / 200` (`99.5%`)** | **`3.84×` / `3.90×`** |
+| `pdf_oxide` (warm, plain `extract_text`) | `100.0%` | `1.378s` | `6.89` | `6.11` | `12.90` | `21.58` | `64.94` | **`198 / 200` (`99.0%`)** | **`2.96×` / `2.92×`** |
+| `pymupdf` (warm, plain `get_text`) | `100.0%` | `1.149s` | `5.75` | `5.04` | `9.60` | `12.01` | `103.38` | **`197 / 200` (`98.5%`)** | **`2.32×` / `2.43×`** |
+| `pypdfium2` (warm, plain `get_text`) | `100.0%` | `0.884s` | `4.42` | `3.78` | `6.78` | `11.30` | `88.71` | **`193 / 200` (`96.5%`)** | **`1.85×` / `1.87×`** |
+| `pypdf` (warm, plain `extract_text`) | `100.0%` | `7.318s` | `36.59` | `22.67` | `54.31` | `82.59` | `2,075.28` | **`200 / 200` (`100.0%`)** | **`11.45×` / `15.49×`** |
+
+#### B. Blind Holdout (9 long PDFs, **400 pages**, best-of-3, alternating order)
+
+| Engine | Pass% | Total | Mean ms | p50 ms | p95 ms | p99 ms | Max ms | `bloodread` wins | Speedup *(med / tot)* |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`bloodread v0.3.0` (cold CLI, MD)** | **`100.0%`** | **`0.318s`** | **`35.29`** | **`16.23`** | **`109.77`** | **`130.05`** | **`135.12`** | — | — |
+| `pdf_oxide` (warm, `to_markdown`) | `100.0%` | `4.866s` | `540.65` | `298.17` | `1,456.56` | `1,731.20` | `1,799.86` | **`9 / 9` (`100.0%`)** | **`19.68×` / `15.32×`** |
+| `pdf_oxide` (warm, plain `extract_text`) | `100.0%` | `3.617s` | `401.93` | `259.62` | `1,113.85` | `1,306.93` | `1,355.20` | **`9 / 9` (`100.0%`)** | **`10.48×` / `11.39×`** |
+| `pymupdf` (warm, plain `get_text`) | `100.0%` | `1.385s` | `153.85` | `77.18` | `404.76` | `462.37` | `476.77` | **`9 / 9` (`100.0%`)** | **`4.94×` / `4.36×`** |
+| `pypdfium2` (warm, plain `get_text`) | `100.0%` | `1.162s` | `129.16` | `65.80` | `398.03` | `475.03` | `494.28` | **`9 / 9` (`100.0%`)** | **`3.56×` / `3.66×`** |
+| `pypdf` (warm, plain `extract_text`) | `100.0%` | `16.956s` | `1,883.97` | `852.03` | `6,698.11` | `8,841.04` | `9,376.78` | **`9 / 9` (`100.0%`)** | **`42.90×` / `53.38×`** |
+
+#### C. `ParseBench v1` (1,011 enterprise PDFs, best-of-1, alternating order)
+
+| Engine | Pass% | Total | Mean ms | p50 ms | p95 ms | p99 ms | Max ms | `bloodread` wins | Speedup *(med / tot)* |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`bloodread v0.3.0` (cold CLI, MD)** | **`100.0%`** | **`3.284s`** | **`3.25`** | **`2.91`** | **`5.59`** | **`9.64`** | **`30.62`** | — | — |
+| `pdf_oxide` (warm, `to_markdown`) | `100.0%` | `17.244s` | `17.06` | `12.29` | `42.90` | `100.56` | `490.01` | **`893 / 1,011` (`88.3%`)** | **`4.15×` / `5.25×`** |
+| `pdf_oxide` (warm, plain `extract_text`) | `100.0%` | `12.811s` | `12.67` | `9.23` | `33.20` | `71.11` | `273.19` | **`874 / 1,011` (`86.4%`)** | **`3.11×` / `3.90×`** |
+| `pymupdf` (warm, plain `get_text`) | `100.0%` | `8.120s` | `8.03` | `6.68` | `16.98` | `30.84` | `127.02` | **`934 / 1,011` (`92.4%`)** | **`2.31×` / `2.47×`** |
+
+- **Combined 1,220 real-world PDFs:** **`bloodread v0.3.0` `4.075s`** (`100.0%` pass) vs **`pdf_oxide` warm `to_markdown` `23.954s`** (**`5.88×` faster total, `1,101 / 1,220` = `90.2%` wins**) and **`pymupdf` warm plain `get_text` `10.654s`** (**`2.61×` faster total, `1,140 / 1,220` = `93.4%` wins**).
+- *Honest note on `pdf_oxide`'s `0.8 ms` headline:* `pdf_oxide`'s `0.8 ms` mean is measured on `veraPDF`/`pdf.js`/`SafeDocs` conformance fixtures (`4.4 KB` median file size), where a cold CLI subprocess spawn adds ~1–2 ms fixed overhead. The numbers above measure **real-world PDFs** (`100 KB–4+ MB`).
+
+---
+
+### 2. Footprint & Peak Memory
 
 ![Footprint and Peak Memory Comparison](docs/assets/footprint_ram.png)
+
+| Artifact | Size on Disk / Install | Peak RSS |
+|---|---|---|
+| **`bloodread_lib.wasm`** (freestanding, 0 imports) | **`113.9 KB` gzip-9** (`324.1 KB` raw) | — |
+| **`bloodread --opt z`** (native stripped, all 8 formats + MCP) | **`422.3 KB`** (`432,384 B`) | **`9.18 MB`** *(peak / 200 PDFs)* |
+| **`bloodread --opt 3 --lto full`** (native stripped, fastest) | **`664.5 KB`** (`680,400 B`) | **`10.29 MB`** *(peak / 200 PDFs)* |
+| `edgeparse` *(reported)* | `~15 MB` single binary | Very low |
+| `pdf_oxide` *(measured wheel)* | `63.2 MB` | `42.47 MB` *(4.3 MB PDF)* |
+| `pymupdf4llm` *(measured)* | `118.0 MB` + `numpy`/`onnxruntime` | `265.02 MB` *(4.3 MB PDF)* |
+| `markitdown[all]` isolated venv *(measured `site-packages`)* | `1.1 GB` *(with ParseBench deps)* | `115.72 MB` *(4.3 MB PDF, `[pdf]`)* |
+| Heavy ML parsers (`docling` / `marker`, reported) | `~2–6 GB+` | `8–16 GB+` |
+
+---
+
+### 3. Multi-Format Benchmark — **114 Files, All 8 Formats (`bloodread` vs Fair `markitdown[all]`)**
+
+> *Corpus: `Unstructured-IO/unstructured/example-docs` (all 8 formats `bloodread` supports). Frozen `v0.3.0` binary, zero tuning. Full JSON: [bench/multiformat_results_all.json](bench/multiformat_results_all.json) (prior `[pdf]` run kept in [bench/multiformat_results.json](bench/multiformat_results.json)). Script: [bench/run_multiformat_bench.py](bench/run_multiformat_bench.py).*
+
+![Multi-Format Benchmark: 114 files across 8 formats, fair markitdown[all]](docs/assets/multiformat_bench.png)
+
+| Format | Files | `bloodread` OK | `markitdown[all]` OK | `bloodread` ms *(cold)* | `markitdown[all]` ms *(warm)* | Speedup *(common OK)* | `bloodread` tbl | `markitdown` tbl |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `CSV` | 10 | **10/10** | **10/10** | `435.4 ms` | **`123.4 ms`** | `0.3×` | 10 | 10 |
+| `DOCX` | 20 | **20/20** | **20/20** | **`1,188.2 ms`** | `16,371.0 ms` | **`13.8×`** | 15 | 15 |
+| `EPUB` | 3 | **3/3** | **3/3** | **`277.9 ms`** | `450.1 ms` | **`1.6×`** | 22 | 22 |
+| `HTML` | 17 | **17/17** | **17/17** | **`850.9 ms`** | `9,584.1 ms` | **`11.3×`** | 523 | 281 |
+| `PDF` | 41 | **41/41†** | 37/41 | **`3,130.7 ms`** | `43,800.4 ms` | **`18.6×`** | 667 | 1,903‡ |
+| `PPTX` | 12 | **12/12** | **12/12** | **`619.4 ms`** | `2,668.0 ms` | **`4.3×`** | 11 | 11 |
+| `TSV` | 2 | **2/2** | **2/2** | `42.6 ms` | **`11.6 ms`** | `0.3×` | 2 | 0 |
+| `XLSX` | 9 | **8/9§** | **8/9§** | **`441.8 ms`** | `880.4 ms` | **`2.0×`** | 13 | 13 |
+| **Total** | **114** | **113/114 (99.1%)** | **109/114 (95.6%)** | **`6,208.4 ms`** | **`73,889.0 ms`** | **`11.9×`** *(109 common)* | **1,263** | 2,245 |
+
+- Exact table-count parity across `CSV` (`10/10`), `DOCX` (`15/15`), `EPUB` (`22/22`), `PPTX` (`11/11`), and `XLSX` (`13/13`).
+- *`§` Both honestly refused encrypted `password_protected.xlsx`. `†` Encrypted `pdf/password.pdf` exited `0` with `0 bytes` on `bloodread`; `markitdown[all]` failed 4 PDFs (`DA-619p.pdf`, `invalid-pdf-structure-pdfminer-entire-doc.pdf`, `password.pdf`, `pdf-bad-color-space.pdf`). `‡` `markitdown` over-segments PDF layouts into extra `| --- |` lines. Note: this run shared CPU with `ParseBench` Content Faithfulness (idle `bloodread` parsed the 114 files in `2.21s`), so `11.9×` is a conservative lower bound.*
+
+---
+
+### 4. Blind Generalization Holdout (9 Completely Unseen PDFs, 400 Pages)
+
+> *Full JSON: [bench/holdout_results.json](bench/holdout_results.json). None of these 9 PDFs (`BERT`, `DeepSeek-R1 2025`, `FlashAttention`, `GPT-2`, `ResNet`, `IRS 1040`, `IRS W-4`, `NIST CSF 2.0`, `RFC 9110`) were inspected during tuning. `0` replacement chars (``) across all 400 pages.*
+
+![Blind Generalization Holdout on 400 unseen pages](docs/assets/holdout_generalization.png)
+
+- With HTML `<table>` tags stripped (apples-to-apples vs plain-text `pymupdf`), **every single holdout PDF tied or improved `v0.2.2 → v0.3.0`**: `BERT +0.004`, `ResNet +0.019`, `IRS 1040 +0.008`, `IRS W-4 +0.006`, `RFC 9110 +0.001`, all others `+0.000`.
+
+---
+
+### 5. `ParseBench v1` — Lightweight Tier Comparison *(Honest Gaps Included)*
+
+> *Frozen `bloodread v0.3.0` ran all 1,010 unique `llamaindex/ParseBench` v1 PDFs cold in **`6.58s` (`6.52 ms/PDF`), `0` errors** (`164` / `16.2%` produced `<20` chars — scans/OCR PDFs). Full JSON: [bench/parsebench_v1_results.json](bench/parsebench_v1_results.json). Official leaderboard snapshot: [bench/extra_leaderboards.json](bench/extra_leaderboards.json).*
+
+| Lightweight Engine *(OS – Local)* | Tables (`TEDS`) | Content Faithfulness | Semantic Formatting | Charts | Visual Grounding |
+|---|---:|---:|---:|---:|---:|
+| **`bloodread v0.3.0` *(frozen, 664.5 KB, 0 deps)*** | **`33.79%`** *(non-empty: `38.69%`, struct: `43.06%`)* | **`61.63%`** *(partial 200/506 alpha; `71.0%` non-empty)*† | **`18.30%`** *(non-empty: `22.82%`)* | N/A *(Tier 1)* | N/A *(no bbox)* |
+| `PyMuPDF4LLM` | `56.93%` | `75.25%` | `56.66%` | `1.63%` | `61.09%` |
+| `Warp Ingest` | `57.50%` | `72.24%` | `42.94%` | `2.45%` | `21.50%` |
+| `LiteParse (no OCR)` | `42.4%` | `70.0%` | `38.5%` | `1.8%` | `31.8%` |
+| `OpenDataLoader` | `35.18%` | `66.06%` | `34.07%` | `0.92%` | `10.77%` |
+| `pdf-inspector` | `26.64%` | `56.06%` | `35.07%` | `5.29%` | `9.91%` |
+| `MarkItDown` | `15.77%` | `64.54%` | `0.91%` | `2.02%` | `9.90%` |
+| `PyMuPDF (HTML)` | `0.00%` | `55.63%` | `18.26%` | `0.00%` | `9.20%` |
+| `PyMuPDF (Text)` | `0.00%` | `68.28%` | `0.95%` | `0.00%` | `10.86%` |
+| `pypdf` | `0.00%` | `62.50%` | `0.91%` | `0.00%` | `10.92%` |
+
+- **Where `bloodread` leads peers here:** beats `MarkItDown` (`+18.0` pts), `pdf-inspector` (`+7.2` pts), `PyMuPDF (Text/HTML)`, and `pypdf` on Tables, and edges past `PyMuPDF (HTML)` / 20× `MarkItDown` on Formatting — at `6.52 ms/PDF` cold CLI.
+- **Honest gaps where `PyMuPDF4LLM` / `Warp Ingest` / `LiteParse` lead on `ParseBench v1`:** `bloodread` does not yet emit inline `**bold**`/`*italic*`/`<u>`/`<sup>`/`$latex$` styling (`is_title 32.05%`, `is_bold 17.21%` heading-only, `is_italic 0.31%`, `is_underline`/`is_sup`/`is_latex 0.00%`) or per-block JSON `bbox` coordinates.
+- *`†` Content Faithfulness (`141,322` rules) stopped early due to Python `re.findall` backtracking; two independent slices converged at **`71.0%`** non-empty (`200/506` alphabetical = `61.63%` all / `71.00%` non-empty; `300/506` smallest-first = `54.90%` all / `71.04%` non-empty).*
 
 ---
 
@@ -24,7 +132,7 @@ A minimal, zero-dependency, universal **document → Markdown & JSON AST** engin
 
 ### 1. Two-Tier Hybrid Parsing & Pluggable Escalation
 
-Core `bloodread` stays **100% deterministic, zero-dependency, and sub-megabyte** (Tier 0). Pages containing raster scans, vector-outlined text, or garbled `/ToUnicode` CMaps receive low `confidence` scores and structured `flags` (`scanned`, `empty`, `garbled_cmap`, `complex_table`) so callers can optionally route **only those pages** to an external OCR/VLM CLI or OpenAI-compatible endpoint via [examples/tier1_escalate.py](examples/tier1_escalate.py).
+Core `bloodread` stays **100% deterministic, zero-dependency, and sub-megabyte** (Tier 0). Pages with raster scans, vector-outlined text, or garbled `/ToUnicode` CMaps receive low `confidence` scores and structured `flags` (`scanned`, `empty`, `garbled_cmap`, `complex_table`) so callers can optionally escalate **only those pages** to Segment 1 OCR/VLM tools via [examples/tier1_escalate.py](examples/tier1_escalate.py).
 
 ```mermaid
 flowchart LR
@@ -37,8 +145,6 @@ flowchart LR
 ```
 
 ### 2. Multi-Format Canonical AST Pipeline
-
-Every format flows through zero-copy streaming scanners into a single flat `Document -> Page -> Block` intermediate representation (`src/ast.blood`). Tables with genuine `colspan > 1` or `rowspan > 1` emit semantic `<table>` HTML (preserving tree-edit structure for RAG and evaluators), while regular tables stay crisp GitHub-flavored pipe Markdown (`| --- |`).
 
 ```mermaid
 flowchart TD
@@ -83,179 +189,84 @@ flowchart LR
 
 ---
 
-## Public Ground-Truth Leaderboard (`opendataloader-bench`, 200 PDFs)
+## Usage, Bindings & Reproducibility
 
-> *Scored with the exact official `evaluator.py` (`NID` on 200 docs, `TEDS` on 42 docs, `MHS` on 107 docs) from `opendataloader-project/opendataloader-bench` (Apache-2.0). Full JSON in [bench/opendataloader_bench_results.json](bench/opendataloader_bench_results.json). Competitor scores/timings are from official `summary.json` (Apple M4); `bloodread-opt3` (cold CLI per doc) and `pdf_oxide` (warm in-process Python) ran locally on Linux x86-64 WSL2. `0` errors, `0` missing predictions.*
-
-| # | Engine | Overall | NID (200) | TEDS (42) | MHS (107) | Total 200-PDF s | s/page | Size / Install | Peak RAM / RSS |
-|---:|---|---:|---:|---:|---:|---:|---:|---|---|
-| 1 | `opendataloader-hybrid` | `0.9066` | `0.9337` | `0.9276` | `0.8208` | `92.55s` | `0.4627` | JVM + ~1–2 GB weights *(reported)* | ~2–4 GB *(reported)* |
-| 2 | `nutrient` *(Commercial)* | `0.8851` | `0.9250` | `0.7081` | `0.8190` | `1.67s` | `0.0083` | Commercial native SDK | Adaptive 256 MB–1.5 GB cap *(reported)* |
-| 3 | `docling` | `0.8817` | `0.8984` | `0.8871` | `0.8240` | `152.44s` | `0.7622` | ~5–6 GB + 2–5 GB weights *(reported)* | 8 GB min / 16 GB+ rec. *(reported)* |
-| 4 | `opendataloader-hybrid-hydrogen` | `0.8768` | `0.9260` | `0.7958` | `0.7685` | `1,013.58s` | `5.0679` | JVM + ML weights *(reported)* | Multi-GB *(reported)* |
-| **5** | **`bloodread-opt3` (`v0.3.0`, cold)** | **`0.8609`** | **`0.9090`** | **`0.7429`** | **`0.7705`** | **`0.666s`** | **`0.0033`** | **`664.5 KB` (`422.3 KB` `--opt z`), 0 deps** *(measured)* | **`10.29 MB` (`9.18 MB` `--opt z`)** *(measured)* |
-| 6 | `marker` | `0.8608` | `0.8897` | `0.8076` | `0.7956` | `10,786.44s` | `53.9322` | ~2–3 GB + 2–4 GB weights *(reported)* | 8 GB min / 16 GB+ rec. *(reported)* |
-| 7 | `opendataloader-hybrid-helium` | `0.8451` | `0.8789` | `0.8068` | `0.7549` | `1,724.00s` | `8.6200` | JVM + ML weights *(reported)* | Multi-GB *(reported)* |
-| 8 | `unstructured-hires` | `0.8414` | `0.9038` | `0.5883` | `0.7486` | `601.62s` | `3.0081` | ~0.6–1 GB pip + 50–400 MB model *(reported)* | 8 GB min / 16–32 GB rec. *(reported)* |
-| 9 | `edgeparse` | `0.8370` | `0.8938` | `0.7174` | `0.7061` | `7.26s` | `0.0363` | ~15 MB single binary *(reported)* | Very low *(reported)* |
-| 10 | `opendataloader` *(local)* | `0.8312` | `0.9023` | `0.4887` | `0.7395` | `3.00s` | `0.0150` | Small pkg + Java 11+ JDK *(reported)* | ~200–500 MB *(reported)* |
-| 11 | `mineru` | `0.8311` | `0.8574` | `0.8730` | `0.7430` | `1,192.30s` | `5.9615` | ~2–5 GB + 2–3 GB weights *(reported)* | 8 GB min / 16–32 GB rec. *(reported)* |
-| 12 | `pdf_oxide` *(warm py)* | `0.7726` | `0.9168` | `0.5337` | `0.4608` | `2.31s` | `0.0116` | `63.2 MB` wheel *(measured)* | `42.47 MB` on largest 4.3 MB PDF *(measured)* |
-| 13 | `pymupdf4llm` | `0.7316` | `0.8851` | `0.4010` | `0.4122` | `18.17s` | `0.0909` | `118.0 MB` + `numpy`/`onnxruntime` *(measured)* | `265.02 MB` on largest 4.3 MB PDF *(measured)* |
-| 14 | `unstructured` | `0.6858` | `0.8818` | `0.0000` | `0.3877` | `15.46s` | `0.0773` | ~80–170 MB core *(reported)* | — |
-| 15 | `markitdown` | `0.5885` | `0.8437` | `0.2729` | `0.0000` | `22.79s` | `0.1140` | ~125 MB transitive venv deps *(measured)* | `115.72 MB` on largest 4.3 MB PDF *(measured)* |
-| 16 | `liteparse` | `0.5756` | `0.8660` | `0.0000` | `0.0000` | `212.12s` | `1.0606` | Python + OCR backend *(reported)* | — |
-
-- **`#5 / 16` globally (exact 6 decimals: `0.860897` vs `#6` `marker` `0.860836`), `#4 / 16` on `NID` (`0.9090`), `#1 / 16` on speed (`0.666s` cold CLI / `3.33 ms/page`):** `2.5×` faster than commercial `nutrient`, `3.5×` faster than warm in-process `pdf_oxide`, `4.5×` faster than `opendataloader` local, `27.3×` faster than `pymupdf4llm`, `229×` faster than `docling`, `1,790×` faster than `mineru`, and **`16,196×` faster than `marker`**.
-- **Universal `colspan`/`rowspan` HTML tables (`v0.3.0`):** PDF ruled-grid tables detect merged cells strictly from missing interior vertical/horizontal rule segments and empty covered cells (`01030000000150` reached **`TEDS 0.9739` / `TEDS-S 1.0000`**, `01030000000082` reached **`TEDS 0.9265`**); HTML, DOCX (`<w:gridSpan>` + `<w:vMerge>`), and PPTX (`gridSpan` + `vMerge`) emit the exact same HTML spans when needed while keeping regular tables as pipe Markdown.
-- **Beats commercial `nutrient` (`0.7081`) and `edgeparse` (`0.7174`) on `TEDS` (`0.7429`)**, and **edges past `#4` `opendataloader-hybrid-hydrogen` (`0.7685`) on `MHS` (`0.7705`)**.
-- **Honest caveats:** `01030000000141` (vector-outlined text) and `01030000000110` (embedded raster table) physically require OCR (correctly flagged for optional Tier-1 escalation). The margin over `marker` is thin (`+0.000061`), and `TEDS` on borderless complex multi-header tables remains the biggest gap vs ML layout models (`docling` `0.8871`, `opendataloader-hybrid` `0.9276`).
-
----
-
-## Multi-Format Benchmark (`Unstructured-IO/unstructured/example-docs`, 114 Files, Frozen Binary)
-
-> *Run strictly on the **frozen `v0.3.0` binary** with zero format-specific tuning against this corpus ([bench/multiformat_results.json](bench/multiformat_results.json)). `bloodread-opt3` ran cold CLI per file; `markitdown[pdf]` ran warm in-process Python.*
-
-![Multi-Format Benchmark: 114 files across 8 formats](docs/assets/multiformat_bench.png)
-
-| Format | Files | `bloodread` OK | `markitdown[pdf]` OK | `bloodread` ms *(cold)* | `markitdown` ms *(warm)* | Speedup *(common OK)* | `bloodread` Tables | `markitdown` Tables |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `CSV` | 10 | **10/10** | 10/10 | `84.3 ms` | **`62.7 ms`** | `0.7×` | 10 | 10 |
-| `DOCX` | 20 | **20/20** | 0/20* | **`308.9 ms`** | N/A | — | **15** | 0 |
-| `EPUB` | 3 | **3/3** | 3/3 | **`113.6 ms`** | `368.3 ms` | **`3.2×`** | 22 | 22 |
-| `HTML` | 17 | **17/17** | 17/17 | **`398.2 ms`** | `10,035.6 ms` | **`25.2×`** | **523** | 281 |
-| `PDF` | 41 | **41/41†** | 37/41 | **`997.4 ms`** | `38,900.9 ms` | **`85.0×`** | 667 | 1,903‡ |
-| `PPTX` | 12 | **12/12** | 0/12* | **`236.3 ms`** | N/A | — | **11** | 0 |
-| `TSV` | 2 | **2/2** | 2/2 | **`6.1 ms`** | `10.1 ms` | **`1.7×`** | **2** | 0 |
-| `XLSX` | 9 | **8/9§** | 0/9* | **`65.3 ms`** | N/A | — | **13** | 0 |
-| **Total** | **114** | **113/114 (99.1%)** | **69/114 (60.5%)** | **`2,210.1 ms`** | `49,377.6 ms` | **`46.6×` (69 common)** | **1,263** | 2,216 |
-
-*\*Fairness note: `markitdown` was installed with `[pdf]` rather than `[all]`, so `DOCX`/`PPTX`/`XLSX` raised `MissingDependencyException` — highlighting the operational difference vs a single zero-dep binary that supports all 8 formats out of the box.*
-*†On encrypted `pdf/password.pdf`, `bloodread` exited `0` with `0 bytes` (empty output; decryption is unsupported). `markitdown[pdf]` failed 4 PDFs: `DA-619p.pdf` (char limit exceeded), `invalid-pdf-structure-pdfminer-entire-doc.pdf` (`PSSyntaxError`), `password.pdf` (`PDFPasswordIncorrect`), and `pdf-bad-color-space.pdf` (`PDFKeyError`).*
-*‡`markitdown` frequently over-segments PDF layouts into spurious `| --- |` table lines (see `arxiv_llama` below).*
-*§The sole `bloodread` failure across all 114 files was `password_protected.xlsx` (honestly refused as an invalid/encrypted archive).*
-
----
-
-## Blind Generalization Holdout (9 Completely Unseen PDFs, 400 Pages)
-
-> *Full JSON in [bench/holdout_results.json](bench/holdout_results.json). None of these 9 PDFs (`BERT`, `DeepSeek-R1 2025`, `FlashAttention`, `GPT-2`, `ResNet`, `IRS 1040`, `IRS W-4`, `NIST CSF 2.0`, `RFC 9110`) were inspected during `opendataloader-bench` tuning. `0` replacement chars (``) across all 400 pages.*
-
-![Blind Generalization Holdout on 400 unseen pages](docs/assets/holdout_generalization.png)
-
-| Version | Total ms (`ms/pg`) | `sim_pymupdf` (raw) | `sim_pdf_oxide` | Headings | Tables | Avg `Tiny%` |
-|---|---:|---:|---:|---:|---:|---:|
-| `pre-ODL` (`ed4d968`) | `381.8 ms` (`0.95`) | `0.790` | `0.778` | `472` | `183` | `7.0%` |
-| `v0.2.0` (`f83141d`) | `420.1 ms` (`1.05`) | `0.880` | `0.869` | `1,103` | `169` | `15.4%` |
-| `v0.2.1` (`2551c5d`) | `435.6 ms` (`1.09`) | `0.882` | `0.871` | `988` | `169` | `12.4%` |
-| **`v0.3.0` (+HTML spans)** | `919.7 ms` (`2.30`) | `0.872`* | `0.863`* | `1,041` | `169` | `15.9%` |
-| `pdf_oxide` *(warm py)* | `6,048.6 ms` (`15.12`) | `0.938` | `1.000` | `503` | `84` | `9.4%` |
-
-*\*Why raw `sim_pymupdf` reads `0.872` vs `0.882` on `v0.3.0`: `v0.3.0` emits `<table><tr><th colspan="2">...` HTML markup on 6 of the 9 holdout PDFs (`BERT`, `DeepSeek-R1`, `FlashAttention`, `ResNet`, `IRS 1040`, `IRS W-4`, plus `RFC 9110`), adding HTML tag tokens that plain-text `pymupdf` does not contain. When HTML tags are stripped before comparing, **every single holdout PDF ties or improves vs `v0.2.2`**: `BERT +0.004`, `ResNet +0.019`, `IRS 1040 +0.008`, `IRS W-4 +0.006`, `RFC 9110 +0.001`, all others `+0.000`.*
-
----
-
-## Adjacent Public Leaderboards (Honest Disclosure)
-
-Full machine-readable notes in [bench/extra_benchmarks.json](bench/extra_benchmarks.json).
-
-| Benchmark | Domain | Status |
-|---|---|---|
-| [`opendataloader-bench`](https://github.com/opendataloader-project/opendataloader-bench) | 200 born-digital PDFs (`NID` / `TEDS` / `MHS`) | **Scored locally (`#5 / 16`, `0.860897`)** |
-| [`upstage/dp-bench`](https://huggingface.co/datasets/upstage/dp-bench) | 200 PDFs (`01030000000001..200.pdf`) | **Same 200 PDFs as `opendataloader-bench`** — explicitly **not** double-counted as a separate benchmark |
-| [`opendatalab/OmniDocBench`](https://huggingface.co/datasets/opendatalab/OmniDocBench) | Rendered PNG page images (`~1.49 GB`) | Out of scope for Tier-0 zero-ML engine (OCR/VLM domain → Tier-1 escalation) |
-| [`ds4sd/DocLayNet`](https://huggingface.co/datasets/ds4sd/DocLayNet) | Page-image bounding-box layout detection (mAP) | Out of scope for Tier-0 Markdown/AST engine |
-| [`Unstructured example-docs`](https://github.com/Unstructured-IO/unstructured/tree/main/example-docs) | 114 multi-format files (8 formats) | **Scored locally, frozen (`113/114`, `46.6×` faster vs `markitdown[pdf]`)** |
-
----
-
-## Bindings & Usage
-
-### CLI & MCP Server
+### CLI, MCP & Pluggable Tier-1 Escalation
 
 ```bash
-# Parse any supported file to Markdown (stdout)
-bloodread report.pdf
-bloodread deck.pptx
-bloodread sheet.xlsx
-bloodread book.epub
+bloodread report.pdf          # Markdown to stdout (also .docx .xlsx .pptx .epub .html .csv .tsv)
+bloodread --json report.pdf   # Canonical JSON AST (confidence, flags, HTML colspan/rowspan)
+bloodread --mcp               # Stdio JSON-RPC 2.0 MCP server
 
-# Emit canonical JSON AST (includes per-page confidence, flags, and HTML table spans)
-bloodread --json report.pdf
-
-# Run as a stdio JSON-RPC 2.0 MCP server
-bloodread --mcp
-```
-
-### Pluggable Tier-1 Escalation (Optional OCR / VLM)
-
-Keep `bloodread` pure and sub-megabyte, and escalate **only** pages flagged `scanned`, `empty`, `garbled_cmap`, or `complex_table` using [examples/tier1_escalate.py](examples/tier1_escalate.py) (zero third-party Python deps):
-
-```bash
-# Inspect routing decisions without invoking any external model:
+# Escalate ONLY flagged pages to any OCR CLI or OpenAI-compatible VLM:
 python3 examples/tier1_escalate.py report.pdf --dry-run
-
-# Escalate flagged pages to a CLI OCR command:
 python3 examples/tier1_escalate.py report.pdf --cmd "tesseract-page {input} {page}"
-
-# Or to an OpenAI-compatible VLM endpoint (Ollama, vLLM, etc.):
-python3 examples/tier1_escalate.py report.pdf \
-  --vlm-url http://localhost:11434/v1/chat/completions \
-  --vlm-model qwen2.5-vl \
-  --render-cmd "pdftoppm -png -f {page} -l {page} -singlefile {input} {out_prefix}"
 ```
 
 ### Language Wrappers (`bindings/`)
 
 | Language | Path | Mechanism | Verified Locally |
 |---|---|---|---|
-| **Python** *(+ LangChain / LlamaIndex loaders)* | [bindings/python/](bindings/python/) | Zero-dep CLI wrapper (`BLOODREAD_BIN` / `PATH`) | Tested (`python3`) |
-| **Node / Bun / TS / Edge / Browser** | [bindings/node/](bindings/node/) | Zero-import `bloodread_lib.wasm` (`blood_alloc` / `blood_free`) | Tested (`node v22.22.2`, `bun 1.3.1`) |
+| **Python** *(+ LangChain / LlamaIndex)* | [bindings/python/](bindings/python/) | Zero-dep CLI wrapper | Tested (`python3`) |
+| **Node / Bun / TS / Edge / Browser** | [bindings/node/](bindings/node/) | Zero-import `bloodread_lib.wasm` | Tested (`node v22.22.2`, `bun 1.3.1`) |
 | **Rust** | [bindings/rust/](bindings/rust/) | Zero-dep safe crate wrapping CLI | Compile-checked (`rustc --edition=2021`) |
-| **Go** | [bindings/go/](bindings/go/) | Zero-dep, CGo-free `os/exec` wrapper | *Not locally compile-tested (`go` not installed)* |
+| **Go** | [bindings/go/](bindings/go/) | Zero-dep, CGo-free `os/exec` wrapper | *Not locally compile-tested (`go` missing)* |
 
----
-
-## Head-to-Head 5-PDF Suite (68 Pages, Same Machine)
-
-> *Latest `bloodread-opt3` (`v0.3.0`) results in [bench/results_v030.json](bench/results_v030.json) (`41` tables, `14/14` expected tokens, `0` errors). Competitor rows from [bench/head_to_head.json](bench/head_to_head.json) (same WSL2 host).*
-
-| Doc | Pages | **`bloodread v0.3.0` (cold!)** | `pdf_oxide` (warm in-proc) | `pymupdf` (warm in-proc) | `pypdf` (warm in-proc) |
-|---|---:|---:|---:|---:|---:|
-| `w3c_dummy` | 1 | `4.4 ms` | **`0.87 ms`** | `1.02 ms` | `3.60 ms` |
-| `arxiv_attention` | 15 | **`17.5 ms`** | `284.96 ms` *(16.3×)* | `146.45 ms` *(8.4×)* | `1071.42 ms` *(61.2×)* |
-| `arxiv_rag` | 19 | **`18.1 ms`** | `270.64 ms` *(15.0×)* | `85.04 ms` *(4.7×)* | `614.76 ms` *(34.0×)* |
-| `arxiv_llama` | 27 | **`27.6 ms`** | `481.23 ms` *(17.4×)* | `117.17 ms` *(4.2×)* | `870.08 ms` *(31.5×)* |
-| `irs_w9` | 6 | **`8.8 ms`** | `75.54 ms` *(8.6×)* | `29.36 ms` *(3.3×)* | `93.75 ms` *(10.7×)* |
-
-### Footprint Summary (`v0.3.0`)
-
-| Artifact | Size |
-|---|---|
-| **`bloodread_lib.wasm`** (freestanding, 0 imports) | **`113.9 KB` gzip-9** (`324.1 KB` raw) |
-| **`bloodread --opt z`** (native stripped, all 8 formats + MCP) | **`422.3 KB`** (`432,384 B`) |
-| **`bloodread --opt 3 --lto full`** (native stripped, fastest) | **`664.5 KB`** (`680,400 B`) |
-| Competitor Python venv (`pymupdf` + `pypdf` + `pdf-oxide` + `markitdown[pdf]`) | `445 MB` |
-| Heavy ML parsers (`docling` / `marker`, reported) | `~2–6 GB+` |
-
----
-
-## Building & Testing from Source
+### Building from Source & Reproducing Every Benchmark
 
 Requires [Blood 0.0.26](https://github.com/anomalyco/blood).
 
 ```bash
-blood check
-blood test
-
-# Native binaries (stripped)
+# 1. Check, test, and build native + freestanding Wasm
+blood check && blood test
 blood build --opt z --lto full -o dist/bloodread-optz && strip dist/bloodread-optz
 blood build --opt 3 --lto full -o dist/bloodread-opt3 && strip dist/bloodread-opt3
-
-# Freestanding zero-import WebAssembly module
 blood build --emit cdylib --target wasm32-unknown --opt z -o dist/bloodread_lib.wasm
+
+# 2. Reproduce Segment 2 benchmarks (requires python venv with pymupdf, pypdf,
+#    pypdfium2, pdf_oxide, markitdown[all], matplotlib)
+python bench/pdf_oxide_style_bench.py
+python bench/run_multiformat_bench.py dist/bloodread-opt3 /path/to/unstructured/example-docs bench/multiformat_results_all.json
+python bench/run_bench.py --bloodread dist/bloodread-opt3 --out-json bench/results_v030.json
+python bench/generate_charts.py
 ```
+
+---
+
+## Segment 1 Cross-Segment Context: Heavy ML / VLM / Commercial Pipelines *(200-PDF Global Leaderboard)*
+
+> *Separate category from Segment 2: Segment 1 systems run multi-GB neural weights or paid cloud APIs to handle raster scans, handwriting, charts, formulas → LaTeX, and schema extraction alongside parsing. We still test `bloodread v0.3.0` on the **exact same official 200-PDF `opendataloader-bench` evaluator** (`evaluator.py`) to show where a `664.5 KB` zero-ML engine lands globally.*
+
+![opendataloader-bench 200 PDFs Overall Accuracy](docs/assets/leaderboard_overall.png)
+
+![Pareto Frontier: Speed vs Accuracy on 200 PDFs](docs/assets/speed_vs_score.png)
+
+| # | Engine | Segment | Overall | NID (200) | TEDS (42) | MHS (107) | Total 200-PDF s | s/page |
+|---:|---|---|---:|---:|---:|---:|---:|---:|
+| 1 | `opendataloader-hybrid` | Segment 1 (JVM + ML) | `0.9066` | `0.9337` | `0.9276` | `0.8208` | `92.55s` | `0.4627` |
+| 2 | `nutrient` *(Commercial)* | Segment 1 (Commercial SDK) | `0.8851` | `0.9250` | `0.7081` | `0.8190` | `1.67s` | `0.0083` |
+| 3 | `docling` | Segment 1 (Multi-GB ML) | `0.8817` | `0.8984` | `0.8871` | `0.8240` | `152.44s` | `0.7622` |
+| 4 | `opendataloader-hybrid-hydrogen` | Segment 1 (JVM + ML) | `0.8768` | `0.9260` | `0.7958` | `0.7685` | `1,013.58s` | `5.0679` |
+| **5** | **`bloodread-opt3` (`v0.3.0`, cold)** | **Segment 2 (`664.5 KB`, 0 deps)** | **`0.8609`** | **`0.9090`** | **`0.7429`** | **`0.7705`** | **`0.666s`** | **`0.0033`** |
+| 6 | `marker` | Segment 1 (Multi-GB ML) | `0.8608` | `0.8897` | `0.8076` | `0.7956` | `10,786.44s` | `53.9322` |
+| 7 | `opendataloader-hybrid-helium` | Segment 1 (JVM + ML) | `0.8451` | `0.8789` | `0.8068` | `0.7549` | `1,724.00s` | `8.6200` |
+| 8 | `unstructured-hires` | Segment 1 (ML model) | `0.8414` | `0.9038` | `0.5883` | `0.7486` | `601.62s` | `3.0081` |
+| 9 | `edgeparse` | Segment 2 (`~15 MB`) | `0.8370` | `0.8938` | `0.7174` | `0.7061` | `7.26s` | `0.0363` |
+| 10 | `opendataloader` *(local)* | Segment 2 (Java 11+) | `0.8312` | `0.9023` | `0.4887` | `0.7395` | `3.00s` | `0.0150` |
+| 11 | `mineru` | Segment 1 (Multi-GB ML) | `0.8311` | `0.8574` | `0.8730` | `0.7430` | `1,192.30s` | `5.9615` |
+| 12 | `pdf_oxide` *(warm py)* | Segment 2 (`63.2 MB` wheel) | `0.7726` | `0.9168` | `0.5337` | `0.4608` | `2.31s` | `0.0116` |
+| 13 | `pymupdf4llm` | Segment 2 (`118 MB`) | `0.7316` | `0.8851` | `0.4010` | `0.4122` | `18.17s` | `0.0909` |
+| 14 | `unstructured` | Segment 2 | `0.6858` | `0.8818` | `0.0000` | `0.3877` | `15.46s` | `0.0773` |
+| 15 | `markitdown` | Segment 2 | `0.5885` | `0.8437` | `0.2729` | `0.0000` | `22.79s` | `0.1140` |
+| 16 | `liteparse` | Segment 2 | `0.5756` | `0.8660` | `0.0000` | `0.0000` | `212.12s` | `1.0606` |
+
+- **`#5 / 16` overall (`0.860897` vs `#6` `marker` `0.860836`, `+0.000061`), `#4 / 16` on `NID` (`0.9090`), `#1 / 16` on speed (`0.666s` cold CLI — `16,196×` faster than `marker`), and `#1` among all Segment 2 lightweight parsers.**
+- *Full machine-readable snapshots of Segment 1 leaderboards (`ParseBench v1` 158 rows, `ParseBench v2` 69 rows, `ExtractBench` 76 rows, `RD-TableBench` published scores) live in [bench/extra_leaderboards.json](bench/extra_leaderboards.json), with scope notes in [bench/extra_benchmarks.json](bench/extra_benchmarks.json):*
+  - **`upstage/dp-bench`**: exact same 200 PDFs (`01030000000001..200.pdf`) as `opendataloader-bench` (not double-counted).
+  - **`RD-TableBench`**: 1,000 Roboflow PNG scans wrapped as PDFs (`_png.rf.*.pdf`) — OCR/VLM domain.
+  - **`ExtractBench`**: schema-guided PDF → JSON extraction requiring an LLM/agent (`bloodread` serves as the zero-cost Tier-0 front-end).
+  - **`OmniDocBench` / `MDPBench`**: rendered/photographed page images (OCR/VLM Tier-1 domain).
+  - **`DocLayNet`**: bounding-box layout object detection (`mAP`), not Markdown/AST parsing.
 
 ---
 
@@ -266,7 +277,7 @@ blood build --emit cdylib --target wasm32-unknown --opt z -o dist/bloodread_lib.
 | Core slimming | Moved `std.sys.Process` out of `src/main.blood` (kept in `src/router.blood`) | Native `--opt z`: `527.4 KB` → `364.1 KB` (`-31%`) |
 | Passes 1–5 | Reusable scratch buffers, 8-byte index sort, zero-hash width table, `bytes_take_trimmed_str`, fast op dispatch | LLaMA allocs `38.1K → 18.7K` (`-50.9%`), `0 B` live at exit |
 | `v0.1.0` | Indirect `/Contents`, collinear H/V rule merge, borderless solver, indirect `/Widths`, H-then-V XY-cut | 200-PDF `opendataloader-bench`: `0.7103 → 0.8165` (`#11/16`) |
-| `v0.2.0` | `/CropBox` clipping, `gap_factor=0.58`, X-overlap caption split, chart reject, bold headings, un-ruled headers | `0.8165 → 0.8618` (`+0.1515` total, `NID 0.9098`, `TEDS 0.7382`) |
-| `v0.2.1` | Removed English drop-cap list; added lone-bullet merge, `[RFCxxxx]` guard, 2-tier `TJ` split | 400p holdout `sim_pymupdf 0.880 → 0.882`, `NIST CSF Tiny% 30.2% → 6.4%`, `0.8605` (`#6/16`) |
+| `v0.2.0` | `/CropBox` clipping, `gap_factor=0.58`, X-overlap caption split, chart reject, bold headings, un-ruled headers | `0.8165 → 0.8618` (`NID 0.9098`, `TEDS 0.7382`) |
+| `v0.2.1` | Removed English drop-cap list; added lone-bullet merge, `[RFCxxxx]` guard, 2-tier `TJ` split | 400p holdout `sim_pymupdf 0.880 → 0.882`, `0.8605` (`#6/16`) |
 | `v0.2.2` | `any_out` fast-check before `/CropBox` clone, short-label space restoration | LLaMA allocs `30.9K → 28.2K` (`-8.7%`), `0.8606` (`#6/16`) |
-| **`v0.3.0`** | **Universal `colspan`/`rowspan` HTML tables (PDF ruled rules + HTML + DOCX + PPTX), pluggable Tier-1 wrapper, Python/Node/Bun/Rust/Go bindings, CI/CD, 114-file multi-format bench** | **`0.860897` (`#5/16` globally, beats `marker` `0.860836`!), `TEDS 0.7429`, `0.666s` cold CLI (`#1/16` speed!), `113/114` multi-format (`46.6×` faster vs `markitdown[pdf]`)** |
+| **`v0.3.0`** | **Universal `colspan`/`rowspan` HTML tables (PDF/HTML/DOCX/PPTX), Tier-1 wrapper, bindings, CI/CD, 1,220-PDF `pdf_oxide`-style showdown, `ParseBench v1`, fair `markitdown[all]` 114-file bench** | **`#1` Segment 2 on speed (`5.88×` faster vs warm `pdf_oxide`, `1,101/1,220` wins) & born-digital accuracy; `#5/16` globally (`0.860897`, `0.666s`)** |

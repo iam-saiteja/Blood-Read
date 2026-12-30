@@ -1,0 +1,81 @@
+{
+  "benchmark": "llamaindex/ParseBench (v1)",
+  "bloodread_version": "v0.3.0 (frozen, 0 deps, 664.5 KB)",
+  "mode": "cold CLI per PDF",
+  "parse_timing": {
+    "unique_pdfs_available": 1010,
+    "ok": 1010,
+    "errors": 0,
+    "likely_scanned_lt20chars": 164,
+    "total_seconds": 6.58,
+    "ms_per_pdf": 6.52
+  },
+  "dimensions_evaluated": {
+    "tables": {
+      "status": "complete",
+      "total_rows": 503,
+      "scored": 474,
+      "missing": 0,
+      "parse_errors": 0,
+      "likely_scanned_lt20chars": 60,
+      "no_table_predicted": 163,
+      "scorer_timeouts_8s": 29,
+      "scorer_errors": 0,
+      "teds_all_pct": 33.79,
+      "teds_struct_all_pct": 37.61,
+      "teds_non_empty_pct": 38.69,
+      "teds_struct_non_empty_pct": 43.06,
+      "non_empty_scored": 414
+    },
+    "semantic_formatting": {
+      "status": "complete",
+      "total_rows": 5997,
+      "total_pdfs": 476,
+      "evaluated_docs": 475,
+      "missing_pdfs": 0,
+      "parse_errors": 0,
+      "likely_scanned_lt20chars": 94,
+      "total_rules_scored": 5986,
+      "skipped_rules": 0,
+      "doc_mean_pct": 18.30,
+      "doc_mean_non_empty_pct": 22.82,
+      "non_empty_docs": 381,
+      "rule_micro_pct": 17.22,
+      "by_rule_type": {
+        "is_bold": {"count": 2063, "score_pct": 17.21},
+        "is_title": {"count": 1869, "score_pct": 32.05},
+        "is_italic": {"count": 652, "score_pct": 0.31},
+        "is_underline": {"count": 405, "score_pct": 0.0},
+        "title_hierarchy_percent": {"count": 401, "score_pct": 18.45},
+        "is_sup": {"count": 317, "score_pct": 0.0},
+        "is_latex": {"count": 123, "score_pct": 0.0},
+        "is_mark": {"count": 88, "score_pct": 0.0},
+        "is_strikeout": {"count": 44, "score_pct": 0.0},
+        "is_sub": {"count": 14, "score_pct": 7.14},
+        "is_code_block": {"count": 10, "score_pct": 0.0}
+      }
+    },
+    "content_faithfulness": {
+      "status": "partial_stopped_due_to_regex_runtime",
+      "total_pdfs": 506,
+      "total_rows": 141322,
+      "alphabetical_200_of_506": {
+        "doc_mean_pct": 61.63,
+        "doc_mean_non_empty_pct": 71.00,
+        "skipped": 1
+      },
+      "smallest_first_300_of_506": {
+        "doc_mean_pct": 54.90,
+        "doc_mean_non_empty_pct": 71.04,
+        "partial_timeout_docs_3s": 30,
+        "skipped": 8
+      },
+      "note": "Full 506-doc regex evaluation stopped after 300/506 (smallest-first) and 200/506 (alphabetical) due to Python re.findall runtime on large multi-column docs; both independent samples converged at ~71.0% on non-empty born-digital pages."
+    }
+  },
+  "dimensions_out_of_scope_tier0": {
+    "charts": "Vector/raster chart data-point reading (VLM/Tier-1 domain; PyMuPDF4LLM=1.63%, OpenDataLoader=0.92%, MarkItDown=2.02%)",
+    "visual_grounding": "Requires per-block bbox coordinates in JSON AST (not yet emitted by bloodread v0.3.0; PyMuPDF Text=10.86%, MarkItDown=9.90%, OpenDataLoader=10.77%)"
+  },
+  "note": "Evaluated with ParseBench v1 official TEDSMetric (numba) and create_test_rule evaluators. Strictly frozen bloodread v0.3.0 binary, zero tuning."
+}
