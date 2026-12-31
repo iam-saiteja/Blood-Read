@@ -24,7 +24,7 @@
 
 ---
 
-## At a Glance (`v0.4.2`)
+## At a Glance (`v0.4.3`)
 
 | Metric | Measured Result | Evidence |
 |---|---|---|
@@ -262,7 +262,7 @@ Evaluated with `run-llama/ParseBench`'s unmodified deterministic evaluators (`TE
 
 ## Known Limits
 
-| Area | Behavior in `v0.4.2` |
+| Area | Behavior in `v0.4.3` |
 |---|---|
 | **Encrypted PDFs** *(RC4 / AES, incl. empty password)* | Flagged `encrypted` (`confidence: 0`) + `stderr` warning; decryption not built in |
 | **Unmapped Type0 / CJK fonts** *(no `/ToUnicode`)* | Flagged `unmapped_font` + `garbled_cmap` (`confidence ≤ 25`) + `stderr` warning |
@@ -311,7 +311,8 @@ python bench/generate_charts.py
 
 | Version | Highlights | Key Verified Metrics |
 |---|---|---|
-| **`v0.4.2`** | **XLSX spacer/leading empty cols (`≤ 16`), Python/Rust/Go/Node fatal-flag errors on `read_markdown`, `503/503` zero-timeout `ParseBench v1` Tables** | **`33/33` tests, `441.4 / 704.5 KB` native, `120.2 KB` gz Wasm, `9.09 / 9.29 MB` RSS, `42.98%` Tables (`503/503`), `0.8609` ODL (`0.499s`)** |
+| **`v0.4.3`** | **Binding warning parity (`Node/Wasm`, `Rust`, `Go`), byte-for-byte native vs JS Markdown CI check, default `--table-timeout 0` repro** | **Same engine as `v0.4.2`: `33/33` tests, `0.8609` ODL, `42.98%` Tables (`503/503`)** |
+| `v0.4.2` | XLSX spacer/leading empty cols (`≤ 16`), Python/Rust/Go/Node fatal-flag errors on `read_markdown`, `503/503` zero-timeout `ParseBench v1` Tables | `33/33` tests, `441.4 / 704.5 KB` native, `120.2 KB` gz Wasm, `9.09 / 9.29 MB` RSS, `42.98%` Tables (`503/503`), `0.8609` ODL (`0.499s`) |
 | `v0.4.1` | Audit hardening: `ASCII85Decode` + `LZWDecode` + chained `/Filter` arrays (ReportLab), loud `stderr` warnings & flags, sparse XLSX `XFD` cap | `31/31` tests, `440.8 / 703.5 KB` native, `120.0 KB` gz Wasm, `0.8609` ODL |
 | `v0.4.0` | 100% per-block JSON `bbox` (`2,916/2,916`), italic detection + opt-in `--styles` | `0.860897`, peak RSS `8.77 / 8.90 MB`, Formatting `18.30% → 23.82%` |
 | `v0.3.0` | Universal `colspan`/`rowspan` HTML tables, bindings, CI/CD, 1,220-PDF & 114-file suites | `0.860897`, `0.666s` cold CLI, `113/114` multi-format |

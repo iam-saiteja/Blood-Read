@@ -25,7 +25,7 @@ __all__ = [
     "load_llamaindex_docs",
 ]
 
-__version__ = "0.4.2"
+__version__ = "0.4.3"
 
 _FATAL_WARNING_MARKERS = (
     "warning: encrypted PDF",

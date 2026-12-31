@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bloodread"
-version = "0.4.2"
+version = "0.4.3"
 description = "Thin Python wrapper for bloodread — sub-MB universal document to Markdown & JSON AST engine"
 readme = "README.md"
 requires-python = ">=3.9"

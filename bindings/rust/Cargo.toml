@@ -1,6 +1,6 @@
 [package]
 name = "bloodread"
-version = "0.4.2"
+version = "0.4.3"
 edition = "2021"
 license = "MIT"
 description = "Thin Rust wrapper for bloodread — sub-MB universal document to Markdown & JSON AST engine"
