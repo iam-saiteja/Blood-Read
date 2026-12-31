@@ -24,6 +24,18 @@
 
 ---
 
+## Demo
+
+<p align="center">
+  <a href="https://github.com/iam-saiteja/Blood-Read/releases/download/v0.4.3/blood-read-launch.mp4">
+    <img src="docs/assets/launch_video_poster.png" alt="Watch the Blood-Read launch video (42s, 1080p)" width="88%" />
+  </a>
+  <br />
+  <sub><a href="https://github.com/iam-saiteja/Blood-Read/releases/download/v0.4.3/blood-read-launch.mp4">Watch the 42-second launch video</a> (1080p MP4, with audio)</sub>
+</p>
+
+---
+
 ## At a Glance (`v0.4.3`)
 
 | Metric | Measured Result | Evidence |
