@@ -71,8 +71,9 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Run Node Wasm smoke test
+      - name: Run Node Wasm smoke test and native Markdown parity check
         run: |
+          node bindings/node/check_parity.js ./dist/bloodread_lib.wasm ./dist/bloodread-opt3
           node -e '
             const br = require("./bindings/node");
             (async () => {
