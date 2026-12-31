@@ -61,7 +61,7 @@ def main() -> int:
     ap.add_argument("--pb-data", required=True, help="Path to llamaindex/ParseBench HF dataset")
     ap.add_argument("--dimensions", default="tables,formatting", help="Comma-separated: tables,formatting,content")
     ap.add_argument("--styles", action="store_true", help="Pass --styles to bloodread")
-    ap.add_argument("--table-timeout", type=int, default=60, help="Per-table TEDS alarm timeout (seconds)")
+    ap.add_argument("--table-timeout", type=int, default=0, help="Per-table TEDS alarm timeout in seconds (0 = no timeout)")
     ap.add_argument("--out-json", required=True, help="Output JSON summary path")
     args = ap.parse_args()
 
@@ -124,7 +124,8 @@ def main() -> int:
                     born_c.append(0.0); born_s.append(0.0)
                 continue
             try:
-                signal.alarm(args.table_timeout)
+                if args.table_timeout > 0:
+                    signal.alarm(args.table_timeout)
                 with contextlib.redirect_stdout(io.StringIO()):
                     mvals = metric.compute(expected=exp_html, actual=pred_html)
                 signal.alarm(0)

@@ -117,6 +117,8 @@ flowchart TD
 
 ## Benchmarks
 
+> **Test machine (`bloodread` & local paired runs):** `AMD Ryzen 7 6800H` (8 cores / 16 threads, laptop CPU) · `Windows 11` + `WSL2` (`Linux 5.15.167.4-microsoft-standard-WSL2 x86_64`, `7.4 GiB` RAM allocated to WSL2) · `Python 3.12.3` · `Blood 0.0.26`.
+
 ### 1. Real-World PDF Speed & Reliability (**1,220 PDFs** = `200` + `9` + `1,011`)
 
 Alternating-order runs · `bloodread` **cold CLI** vs competitors **warm in-process** · `Pass%` = exit `0`, no crash/hang · [raw JSON](bench/pdf_oxide_style_results.json).
@@ -214,7 +216,7 @@ Evaluated with `run-llama/ParseBench`'s unmodified deterministic evaluators (`TE
 | `PyMuPDF (Text)` | `0.00%` | `68.28%` | `0.95%` | `0.00%` | `10.86%` |
 | `pypdf` | `0.00%` | `62.50%` | `0.91%` | `0.00%` | `10.92%` |
 
-*Notes: `Tables` scores **all `503/503` rows** (`0` timeouts, `0` dropped, `0` parse/scorer errors) after fixing the `__RAW_TBL_0__` placeholder and timeout-accounting bugs in [bench/run_parsebench_v1.py](bench/run_parsebench_v1.py). (At an `8s` cap with `36` timeouts counted as `0.0`: `38.50%`; retrying all `36` at `600s` recovered **`36/36`** → **`42.98%`**, `48.05%` struct, `48.48%` non-empty.) `†` Content Faithfulness (`141,322` rules) stopped early on Python `re.findall` backtracking; two independent slices converged at `~71.0%` non-empty.*
+*Notes: `Tables` scores **all `503/503` rows** (`0` timeouts, `0` dropped, `0` parse/scorer errors) after fixing the `__RAW_TBL_0__` placeholder and timeout-accounting bugs in [bench/run_parsebench_v1.py](bench/run_parsebench_v1.py) (`--table-timeout 0` by default = no timeout, so a single run reproduces `42.98%` directly). (At an `8s` cap with `36` timeouts counted as `0.0`: `38.50%`; retrying all `36` at `600s` recovered **`36/36`** → **`42.98%`**, `48.05%` struct, `48.48%` non-empty; slowest single table: `396.8s`.) `†` Content Faithfulness (`141,322` rules) stopped early on Python `re.findall` backtracking; two independent slices converged at `~71.0%` non-empty.*
 
 ---
 
@@ -275,7 +277,7 @@ Evaluated with `run-llama/ParseBench`'s unmodified deterministic evaluators (`TE
 Requires [Blood 0.0.26](https://github.com/anomalyco/blood).
 
 ```bash
-# Type-check and run all 31 unit/regression tests
+# Type-check and run all 33 unit/regression tests
 blood check && blood test
 
 # Native stripped binaries
@@ -291,13 +293,13 @@ Reproduce every reported benchmark:
 ```bash
 # 1. Official 200-PDF opendataloader-bench (invokes unmodified src/evaluator.py)
 git clone --depth 1 https://github.com/opendataloader-project/opendataloader-bench /tmp/odl-bench
-python bench/run_odl_bench.py --bloodread dist/bloodread-opt3 --odl-dir /tmp/odl-bench --out-dir /tmp/odl_runs --engine bloodread-v041
+python bench/run_odl_bench.py --bloodread dist/bloodread-opt3 --odl-dir /tmp/odl-bench --out-dir /tmp/odl_runs --engine bloodread-v042
 
-# 2. ParseBench v1 deterministic evaluators (Tables + Formatting)
+# 2. ParseBench v1 deterministic evaluators (Tables + Formatting; default --table-timeout 0 = no timeout)
 python bench/run_parsebench_v1.py --bloodread dist/bloodread-opt3 --pb-repo /path/to/ParseBench --pb-data /path/to/llamaindex-ParseBench --dimensions tables,formatting --styles --out-json bench/parsebench_v1_results.json
 
 # 3. 9-PDF similarity suite, 1,220-PDF speed, 114-file multi-format & charts
-python bench/run_holdout_bench.py --bloodread dist/bloodread-opt3 --pdf-dir /path/to/holdout_pdfs --out-json bench/holdout_v041.json
+python bench/run_holdout_bench.py --bloodread dist/bloodread-opt3 --pdf-dir /path/to/holdout_pdfs --out-json bench/holdout_v042.json
 python bench/pdf_oxide_style_bench.py
 python bench/run_multiformat_bench.py dist/bloodread-opt3 /path/to/unstructured/example-docs bench/multiformat_results_all.json
 python bench/generate_charts.py
