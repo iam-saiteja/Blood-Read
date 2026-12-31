@@ -92,4 +92,28 @@ test "xlsx sparse far-right column XFD stays compact" {
     assert md.contains("| Key | Val |\n")
     assert md.contains("| alpha | 42 |\n")
     assert md.len() < 128
+    assert doc.pages[0].flags.contains("truncated")
+}
+
+test "xlsx preserves small interior empty spacer columns" {
+    let s1 = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Q1</t></is></c><c r=\"C1\" t=\"inlineStr\"><is><t>Q3</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>10</t></is></c><c r=\"B2\" t=\"inlineStr\"><is><t></t></is></c><c r=\"C2\" t=\"inlineStr\"><is><t>30</t></is></c></row></sheetData></worksheet>"
+    let archive = build_zip([
+        TestFile { name: "xl/worksheets/sheet1.xml", body: s1, compress: true },
+    ])
+    let doc = parse_bytes(archive, "spacer.xlsx")?
+    let md = to_markdown(doc)
+    assert md.contains("| Q1 |  | Q3 |\n")
+    assert md.contains("| 10 |  | 30 |\n")
+    assert !doc.pages[0].flags.contains("truncated")
+}
+
+test "xlsx preserves small leading empty column" {
+    let s1 = "<worksheet><sheetData><row r=\"1\"><c r=\"B1\" t=\"inlineStr\"><is><t>x</t></is></c><c r=\"C1\" t=\"inlineStr\"><is><t>y</t></is></c></row></sheetData></worksheet>"
+    let archive = build_zip([
+        TestFile { name: "xl/worksheets/sheet1.xml", body: s1, compress: true },
+    ])
+    let doc = parse_bytes(archive, "lead_empty.xlsx")?
+    let md = to_markdown(doc)
+    assert md.contains("|  | x | y |\n")
+    assert !doc.pages[0].flags.contains("truncated")
 }

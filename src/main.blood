@@ -1,6 +1,6 @@
 namespace bloodread
 
-pub const VERSION: str = "0.4.1"
+pub const VERSION: str = "0.4.2"
 
 fn has_ext_ci(path: str, ext: str) -> bool {
     if path.len() < ext.len() {

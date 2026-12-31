@@ -623,6 +623,7 @@ fn parse_xlsx_sheet_names(xml: [u8]) -> Map<u64, str> {
 
 const MAX_XLSX_COLS: u64 = 1024
 const MAX_XLSX_CELLS: u64 = 200000
+const MAX_EMPTY_COL_GAP: u64 = 16
 
 fn parse_xlsx_sheet(xml: [u8], shared: [str], page_num: u64, sheet_name: str) -> Page {
     let cur = xml_cursor_new()
@@ -743,13 +744,57 @@ fn parse_xlsx_sheet(xml: [u8], shared: [str], page_num: u64, sheet_name: str) ->
     used_cols.sort_by { a, b =>
         if a < b { .Less } else if a > b { .Greater } else { .Equal }
     }
-    if used_cols.len() > MAX_XLSX_COLS {
-        truncated = true
+    // Preserve leading empty columns when small (<= MAX_EMPTY_COL_GAP) and interior
+    // empty spacer columns (e.g. A, _, C), collapsing only very large sparse jumps (e.g. A -> XFD).
+    let expanded_cols: Vec<u64> = []
+    if !used_cols.is_empty() {
+        let first_c = used_cols[0]
+        if first_c <= MAX_EMPTY_COL_GAP {
+            for g in 0..first_c {
+                if expanded_cols.len() >= MAX_XLSX_COLS {
+                    truncated = true
+                    break
+                }
+                expanded_cols.push(g)
+            }
+        } else {
+            truncated = true
+        }
+        if expanded_cols.len() < MAX_XLSX_COLS {
+            expanded_cols.push(first_c)
+        } else {
+            truncated = true
+        }
+        for ui in 1..used_cols.len() {
+            if expanded_cols.len() >= MAX_XLSX_COLS {
+                truncated = true
+                break
+            }
+            let prev_c = used_cols[ui - 1]
+            let cur_c = used_cols[ui]
+            let gap = if cur_c > prev_c + 1 { cur_c - prev_c - 1 } else { 0 }
+            if gap <= MAX_EMPTY_COL_GAP {
+                for g in 1..(gap + 1) {
+                    if expanded_cols.len() >= MAX_XLSX_COLS {
+                        truncated = true
+                        break
+                    }
+                    expanded_cols.push(prev_c + g)
+                }
+            } else {
+                truncated = true
+            }
+            if expanded_cols.len() >= MAX_XLSX_COLS {
+                truncated = true
+                break
+            }
+            expanded_cols.push(cur_c)
+        }
     }
-    let keep_cols = if used_cols.len() < MAX_XLSX_COLS { used_cols.len() } else { MAX_XLSX_COLS }
+    let keep_cols = expanded_cols.len()
     let col_pos: Map<u64, u64> = Map.new()
     for ci in 0..keep_cols {
-        col_pos.insert(used_cols[ci], ci)
+        col_pos.insert(expanded_cols[ci], ci)
     }
     let rows: Vec<Vec<str>> = Vec.with_capacity<Vec<str>>(sparse_rows.len())
     if keep_cols > 0 {

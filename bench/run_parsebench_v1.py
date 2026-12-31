@@ -61,7 +61,7 @@ def main() -> int:
     ap.add_argument("--pb-data", required=True, help="Path to llamaindex/ParseBench HF dataset")
     ap.add_argument("--dimensions", default="tables,formatting", help="Comma-separated: tables,formatting,content")
     ap.add_argument("--styles", action="store_true", help="Pass --styles to bloodread")
-    ap.add_argument("--table-timeout", type=int, default=8, help="Per-table TEDS alarm timeout (seconds)")
+    ap.add_argument("--table-timeout", type=int, default=60, help="Per-table TEDS alarm timeout (seconds)")
     ap.add_argument("--out-json", required=True, help="Output JSON summary path")
     args = ap.parse_args()
 
@@ -101,7 +101,9 @@ def main() -> int:
         rows = [json.loads(l) for l in (pb_data / "table.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
         metric = TEDSMetric(variants={TEDS_CONTENT, TEDS_STRUCT})
         sc_c, sc_s, born_c, born_s = [], [], [], []
-        scanned = no_tbl = timeouts = errors = 0
+        ok_c, ok_s = [], []
+        timed_out_pdfs: list[str] = []
+        scanned = no_tbl = timeouts = scorer_errors = errors = 0
         for row in rows:
             ok, pred_md = get_md(row["pdf"])
             if not ok:
@@ -117,6 +119,7 @@ def main() -> int:
             if "<table" not in pred_html.lower():
                 no_tbl += 1
                 sc_c.append(0.0); sc_s.append(0.0)
+                ok_c.append(0.0); ok_s.append(0.0)
                 if is_born:
                     born_c.append(0.0); born_s.append(0.0)
                 continue
@@ -128,26 +131,42 @@ def main() -> int:
                 mmap = {m.metric_name: float(m.value) for m in mvals}
                 vc, vs = mmap.get(TEDS_CONTENT, 0.0), mmap.get(TEDS_STRUCT, 0.0)
                 sc_c.append(vc); sc_s.append(vs)
+                ok_c.append(vc); ok_s.append(vs)
                 if is_born:
                     born_c.append(vc); born_s.append(vs)
             except _Timeout:
                 signal.alarm(0)
                 timeouts += 1
+                timed_out_pdfs.append(row["pdf"])
+                sc_c.append(0.0); sc_s.append(0.0)
+                if is_born:
+                    born_c.append(0.0); born_s.append(0.0)
             except Exception:
                 signal.alarm(0)
+                scorer_errors += 1
+                sc_c.append(0.0); sc_s.append(0.0)
+                if is_born:
+                    born_c.append(0.0); born_s.append(0.0)
         n = max(1, len(sc_c))
+        n_ok = max(1, len(ok_c))
         nb = max(1, len(born_c))
         report["dimensions"]["tables"] = {
             "total_rows": len(rows),
-            "scored": len(sc_c),
+            "scored_all": len(sc_c),
+            "scored_without_timeouts": len(ok_c),
+            "table_timeout_s": args.table_timeout,
             "parse_errors": errors,
             "likely_scanned_lt20chars": scanned,
             "no_table_predicted": no_tbl,
             "scorer_timeouts": timeouts,
+            "scorer_errors": scorer_errors,
             "teds_all_pct": round(sum(sc_c) / n * 100.0, 2),
             "teds_struct_all_pct": round(sum(sc_s) / n * 100.0, 2),
+            "teds_scored_only_pct": round(sum(ok_c) / n_ok * 100.0, 2),
+            "teds_struct_scored_only_pct": round(sum(ok_s) / n_ok * 100.0, 2),
             "teds_non_empty_pct": round(sum(born_c) / nb * 100.0, 2),
             "teds_struct_non_empty_pct": round(sum(born_s) / nb * 100.0, 2),
+            "timed_out_pdfs": timed_out_pdfs,
         }
 
     for key, fname in [("formatting", "text_formatting.jsonl"), ("content", "text_content.jsonl")]:
@@ -189,14 +208,22 @@ def main() -> int:
                 except _Timeout:
                     signal.alarm(0)
                     timeouts += 1
+                    by_type[rt].append(0.0)
+                    hits.append(0.0)
                 except Exception:
                     signal.alarm(0)
                     skipped += 1
+                    by_type[rt].append(0.0)
+                    hits.append(0.0)
             if hits:
                 dm = sum(hits) / len(hits)
                 doc_scores.append(dm)
                 if is_born:
                     born_scores.append(dm)
+            else:
+                doc_scores.append(0.0)
+                if is_born:
+                    born_scores.append(0.0)
         report["dimensions"][key] = {
             "total_pdfs": len(by_pdf),
             "evaluated_docs": len(doc_scores),

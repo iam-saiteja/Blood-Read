@@ -23,38 +23,48 @@ func ResolveBinary(explicit string) string {
 	return "bloodread"
 }
 
-func run(ctx context.Context, binary string, args ...string) (string, error) {
+func hasFatalWarning(stderr string) bool {
+	return strings.Contains(stderr, "warning: encrypted PDF") ||
+		strings.Contains(stderr, "warning: unsupported PDF stream filter")
+}
+
+func run(ctx context.Context, binary string, strict bool, args ...string) (string, error) {
 	exe := ResolveBinary(binary)
 	cmd := exec.CommandContext(ctx, exe, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
+		errMsg := strings.TrimSpace(stderr.String())
+		if errMsg == "" {
 			return "", fmt.Errorf("bloodread (%s): %w", exe, err)
 		}
-		return "", fmt.Errorf("bloodread (%s): %w: %s", exe, err, msg)
+		return "", fmt.Errorf("bloodread (%s): %w: %s", exe, err, errMsg)
+	}
+	errMsg := strings.TrimSpace(stderr.String())
+	if strict && hasFatalWarning(errMsg) {
+		return "", fmt.Errorf("bloodread (%s): %s", exe, errMsg)
 	}
 	return stdout.String(), nil
 }
 
 // ReadMarkdown parses path into Markdown using $BLOODREAD_BIN or PATH.
+// Returns an error for encrypted or unsupported_filter PDFs instead of silently returning "".
 func ReadMarkdown(ctx context.Context, path string) (string, error) {
-	return run(ctx, "", path)
+	return run(ctx, "", true, path)
 }
 
 // ReadJSON parses path into canonical JSON AST text using $BLOODREAD_BIN or PATH.
 func ReadJSON(ctx context.Context, path string) (string, error) {
-	return run(ctx, "", "--json", path)
+	return run(ctx, "", false, "--json", path)
 }
 
 // ReadMarkdownWith parses path using an explicit bloodread binary path.
 func ReadMarkdownWith(ctx context.Context, binary, path string) (string, error) {
-	return run(ctx, binary, path)
+	return run(ctx, binary, true, path)
 }
 
 // ReadJSONWith parses path to JSON AST using an explicit bloodread binary path.
 func ReadJSONWith(ctx context.Context, binary, path string) (string, error) {
-	return run(ctx, binary, "--json", path)
+	return run(ctx, binary, false, "--json", path)
 }

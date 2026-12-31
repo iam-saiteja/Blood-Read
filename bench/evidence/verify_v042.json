@@ -1,0 +1,33 @@
+{
+  "version": "0.4.2",
+  "tests_passed": "33/33",
+  "sizes_bytes": {
+    "linux_x86_64_optz_stripped": 452000,
+    "linux_x86_64_opt3_stripped": 721456,
+    "wasm32_unknown_raw": 348998,
+    "wasm32_unknown_gzip9": 123136
+  },
+  "peak_rss_mb": {
+    "odl_200_optz": 9.29,
+    "odl_200_opt3": 9.09
+  },
+  "odl_200_pdf": {
+    "overall_mean": 0.8608968232553152,
+    "nid_mean": 0.9090360078074627,
+    "teds_mean": 0.7428897564401502,
+    "mhs_mean": 0.7704721301264849,
+    "cold_cli_total_s": 0.499,
+    "errors": 0
+  },
+  "parsebench_v1_tables_503": {
+    "scored": 503,
+    "total_rows": 503,
+    "remaining_timeouts": 0,
+    "teds_all_pct": 42.98,
+    "teds_struct_all_pct": 48.05,
+    "teds_non_empty_pct": 48.48,
+    "teds_struct_non_empty_pct": 54.19,
+    "lower_bound_at_8s_cap_pct": 38.50,
+    "recovered_from_8s_to_600s": "36/36"
+  }
+}

@@ -63,9 +63,38 @@ function createRunner(exports) {
     }
   }
 
+  function isPdfBytes(input) {
+    return (
+      input.length >= 5 &&
+      input[0] === 0x25 && // %
+      input[1] === 0x50 && // P
+      input[2] === 0x44 && // D
+      input[3] === 0x46 && // F
+      input[4] === 0x2d    // -
+    );
+  }
+
+  function parseMarkdownChecked(data, filename) {
+    const input = data instanceof Uint8Array ? data : new Uint8Array(data);
+    const md = invoke(input, filename, false);
+    if (!md.trim() && isPdfBytes(input)) {
+      const ast = JSON.parse(invoke(input, filename, true));
+      for (const page of ast.pages || []) {
+        const flags = page.flags || [];
+        if (flags.includes("encrypted")) {
+          throw new Error(`bloodread: encrypted PDF (page ${page.index}); decryption not supported`);
+        }
+        if (flags.includes("unsupported_filter")) {
+          throw new Error(`bloodread: unsupported PDF stream filter on page ${page.index}`);
+        }
+      }
+    }
+    return md;
+  }
+
   return {
     parseMarkdown(data, filename) {
-      return invoke(data, filename, false);
+      return parseMarkdownChecked(data, filename);
     },
     parseJson(data, filename) {
       return JSON.parse(invoke(data, filename, true));
@@ -75,7 +104,7 @@ function createRunner(exports) {
     },
     parseFileMarkdown(filePath) {
       const buf = fs.readFileSync(filePath);
-      return invoke(buf, path.basename(filePath), false);
+      return parseMarkdownChecked(buf, path.basename(filePath));
     },
     parseFileJson(filePath) {
       const buf = fs.readFileSync(filePath);

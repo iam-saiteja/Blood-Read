@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import subprocess
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,12 @@ __all__ = [
     "load_llamaindex_docs",
 ]
 
-__version__ = "0.4.1"
+__version__ = "0.4.2"
+
+_FATAL_WARNING_MARKERS = (
+    "warning: encrypted PDF",
+    "warning: unsupported PDF stream filter",
+)
 
 
 class BloodReadError(RuntimeError):
@@ -45,24 +51,55 @@ def resolve_binary(binary: str | Path | None = None) -> str:
     )
 
 
-def _run(path: str | Path, extra_args: list[str], binary: str | Path | None = None) -> str:
+def _run(
+    path: str | Path,
+    extra_args: list[str],
+    binary: str | Path | None = None,
+    *,
+    strict: bool = False,
+) -> str:
     exe = resolve_binary(binary)
     cmd = [exe, *extra_args, str(path)]
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", check=False)
     if proc.returncode != 0:
         detail = proc.stderr.strip() or f"exit code {proc.returncode}"
         raise BloodReadError(f"bloodread failed for {path}: {detail}")
+    stderr_txt = proc.stderr.strip()
+    if stderr_txt:
+        if strict and any(m in stderr_txt for m in _FATAL_WARNING_MARKERS):
+            raise BloodReadError(f"bloodread cannot cleanly extract {path}: {stderr_txt}")
+        warnings.warn(f"bloodread warning for {path}: {stderr_txt}", UserWarning, stacklevel=3)
     return proc.stdout
 
 
-def read_markdown(path: str | Path, *, binary: str | Path | None = None) -> str:
-    """Parse a PDF, DOCX, XLSX, PPTX, EPUB, HTML, CSV, or TSV file to Markdown."""
-    return _run(path, [], binary=binary)
+def read_markdown(
+    path: str | Path,
+    *,
+    binary: str | Path | None = None,
+    strict: bool = True,
+) -> str:
+    """Parse a PDF, DOCX, XLSX, PPTX, EPUB, HTML, CSV, or TSV file to Markdown.
+
+    By default (`strict=True`), raises `BloodReadError` on `encrypted` or
+    `unsupported_filter` PDFs instead of silently returning an empty string.
+    Non-fatal warnings (`unmapped_font`, `garbled_cmap`, `truncated`) are
+    forwarded via `warnings.warn()`.
+    """
+    return _run(path, [], binary=binary, strict=strict)
 
 
-def read_json(path: str | Path, *, binary: str | Path | None = None) -> dict[str, Any]:
-    """Parse a document into bloodread's canonical JSON AST dictionary."""
-    raw = _run(path, ["--json"], binary=binary)
+def read_json(
+    path: str | Path,
+    *,
+    binary: str | Path | None = None,
+    strict: bool = False,
+) -> dict[str, Any]:
+    """Parse a document into bloodread's canonical JSON AST dictionary.
+
+    By default (`strict=False`), forwards stderr diagnostics via `warnings.warn()`
+    and still returns the structured AST (including `confidence` and `flags`).
+    """
+    raw = _run(path, ["--json"], binary=binary, strict=strict)
     return json.loads(raw)
 
 

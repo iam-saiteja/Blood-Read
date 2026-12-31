@@ -24,18 +24,18 @@
 
 ---
 
-## At a Glance (`v0.4.1`)
+## At a Glance (`v0.4.2`)
 
 | Metric | Measured Result | Evidence |
 |---|---|---|
-| **Native binary (stripped)** | **`440.8 KB`** (`--opt z`) / **`703.5 KB`** (`--opt 3 --lto full`) | [verify_v041.json](bench/evidence/verify_v041.json) |
-| **WebAssembly (`wasm32-unknown`)** | **`340.1 KB` raw / `120.0 KB` gzip-9** (`0` imports) | [verify_v041.json](bench/evidence/verify_v041.json) |
-| **Peak RSS (200 PDFs)** | **`9.01 MB`** (`--opt 3`) / **`10.00 MB`** (`--opt z`) | [verify_v041.json](bench/evidence/verify_v041.json) |
+| **Native binary (stripped)** | **`441.4 KB`** (`--opt z`) / **`704.5 KB`** (`--opt 3 --lto full`) | [verify_v042.json](bench/evidence/verify_v042.json) |
+| **WebAssembly (`wasm32-unknown`)** | **`340.8 KB` raw / `120.2 KB` gzip-9** (`0` imports) | [verify_v042.json](bench/evidence/verify_v042.json) |
+| **Peak RSS (200 PDFs)** | **`9.09 MB`** (`--opt 3`) / **`9.29 MB`** (`--opt z`) | [verify_v042.json](bench/evidence/verify_v042.json) |
 | **Cold CLI speed (1,220 PDFs)** | **`4.075s` total** (`2.61×` vs warm `pymupdf`, `5.88×` vs warm `pdf_oxide` MD) | [pdf_oxide_style_results.json](bench/pdf_oxide_style_results.json) |
 | **Multi-format (114 files, 8 formats)** | **`113/114` OK (`1.49s` idle)** · `11.9×` faster than warm `markitdown[all]` | [multiformat_results_all.json](bench/multiformat_results_all.json) |
-| **`ParseBench v1` Tables (503 PDFs)** | **`41.53%` all** (`47.32%` non-empty, `0` parse errors) | [pb_v1_core_tables_v041_fixed.json](bench/evidence/pb_v1_core_tables_v041_fixed.json) |
-| **`opendataloader-bench` (200 PDFs)** | **`0.8609` overall** (`NID 0.9090`, `TEDS 0.7429`, `MHS 0.7705`, `0.789s`) | [odl_v041_evaluation.json](bench/evidence/odl_v041_evaluation.json) |
-| **Unit & regression tests** | **`31/31` passed** (`ASCII85`/`LZW`, encrypted/unmapped flags, sparse `XFD` XLSX) | [tests/](tests/) |
+| **`ParseBench v1` Tables (503/503)** | **`42.98%` all** (`48.48%` non-empty, `0` timeouts, `0` errors) | [pb_v1_core_tables_503_complete.json](bench/evidence/pb_v1_core_tables_503_complete.json) |
+| **`opendataloader-bench` (200 PDFs)** | **`0.8609` overall** (`NID 0.9090`, `TEDS 0.7429`, `MHS 0.7705`, `0.499s`) | [odl_v042_evaluation.json](bench/evidence/odl_v042_evaluation.json) |
+| **Unit & regression tests** | **`33/33` passed** (`ASCII85`/`LZW`, encrypted/unmapped flags, sparse + spacer XLSX) | [tests/](tests/) |
 
 ---
 
@@ -164,9 +164,9 @@ Across all **1,220 real-world PDFs**: **`4.075s`** cold CLI vs **`10.654s`** war
 
 | Artifact / Library | Size on Disk / Install | Peak RSS |
 |---|---|---|
-| **`bloodread_lib.wasm`** (freestanding, 0 imports) | **`120.0 KB` gzip-9** (`340.1 KB` raw) | — |
-| **`bloodread --opt z`** (native stripped, 8 formats + MCP) | **`440.8 KB`** (`451,328 B`) | **`10.00 MB`** *(peak / 200 PDFs)* |
-| **`bloodread --opt 3 --lto full`** (native stripped, fastest) | **`703.5 KB`** (`720,432 B`) | **`9.01 MB`** *(peak / 200 PDFs)* |
+| **`bloodread_lib.wasm`** (freestanding, 0 imports) | **`120.2 KB` gzip-9** (`340.8 KB` raw) | — |
+| **`bloodread --opt z`** (native stripped, 8 formats + MCP) | **`441.4 KB`** (`452,000 B`) | **`9.29 MB`** *(peak / 200 PDFs)* |
+| **`bloodread --opt 3 --lto full`** (native stripped, fastest) | **`704.5 KB`** (`721,456 B`) | **`9.09 MB`** *(peak / 200 PDFs)* |
 | `edgeparse` *(reported)* | `~15 MB` single binary | Very low |
 | `pdf_oxide` *(measured wheel)* | `63.2 MB` | `42.47 MB` *(4.3 MB PDF)* |
 | `pymupdf4llm` *(measured)* | `118.0 MB` + `numpy`/`onnxruntime` | `265.02 MB` *(4.3 MB PDF)* |
@@ -199,11 +199,11 @@ Corpus: `Unstructured-IO/unstructured/example-docs`. Compared against warm in-pr
 
 ### 4. `ParseBench v1` — Open-Source Local Parsers
 
-Evaluated with `run-llama/ParseBench`'s unmodified deterministic evaluators (`TEDSMetric` + `numba`, `create_test_rule`). Never iterated on during layout development — all 1,010 PDFs parsed cold in **`6.58s` (`6.52 ms/PDF`), `0` errors** (`164` / `16.2%` are scanned `<20`-char pages). Proof: [pb_v1_core_tables_v041_fixed.json](bench/evidence/pb_v1_core_tables_v041_fixed.json) & [parsebench_v1_results.json](bench/parsebench_v1_results.json).
+Evaluated with `run-llama/ParseBench`'s unmodified deterministic evaluators (`TEDSMetric` + `numba`, `create_test_rule`). Table rules were not iterated on against this suite (`--styles` italic detection was added in `v0.4.0` after checking Formatting). Competitor rows are upstream published figures from `run-llama/ParseBench leaderboard.csv`, not scored by our script. All 1,010 PDFs parsed cold in **`6.58s` (`6.52 ms/PDF`), `0` errors** (`164` / `16.2%` are scanned `<20`-char pages). Proof: [pb_v1_core_tables_503_complete.json](bench/evidence/pb_v1_core_tables_503_complete.json) & [parsebench_v1_results.json](bench/parsebench_v1_results.json).
 
 | Engine *(OS – Local)* | Tables (`TEDS`) | Content Faithfulness | Semantic Formatting | Charts | Visual Grounding |
 |---|---:|---:|---:|---:|---:|
-| **`bloodread v0.4.1`** *(opt-in `--styles`)* | **`41.53%`** *(non-empty: `47.32%`, struct: `46.52%`)* | `61.63%` *(partial 200/506 alpha; `71.0%` non-empty)*† | `23.82%` *(non-empty: `29.17%`; default: `18.30%`)* | N/A | `100%` JSON `bbox` *(unscored)* |
+| **`bloodread v0.4.2`** *(opt-in `--styles`)* | **`42.98%`** *(503/503, `0` timeouts; `48.48%` non-empty, `48.05%` struct)* | `61.63%` *(partial 200/506 alpha; `71.0%` non-empty)*† | `23.82%` *(non-empty: `29.17%`; default: `18.30%`)* | N/A | `100%` JSON `bbox` *(unscored)* |
 | `PyMuPDF4LLM` | `56.93%` | **`75.25%`** | **`56.66%`** | `1.63%` | **`61.09%`** |
 | `Warp Ingest` | **`57.50%`** | `72.24%` | `42.94%` | `2.45%` | `21.50%` |
 | `LiteParse (no OCR)` | `42.4%` | `70.0%` | `38.5%` | `1.8%` | `31.8%` |
@@ -214,13 +214,13 @@ Evaluated with `run-llama/ParseBench`'s unmodified deterministic evaluators (`TE
 | `PyMuPDF (Text)` | `0.00%` | `68.28%` | `0.95%` | `0.00%` | `10.86%` |
 | `pypdf` | `0.00%` | `62.50%` | `0.91%` | `0.00%` | `10.92%` |
 
-*Notes: `Tables` was re-scored after fixing a placeholder bug in [bench/run_parsebench_v1.py](bench/run_parsebench_v1.py) (`__RAW_TBL_0__` had been mangled to `<strong>` by Python `markdown`, dropping HTML span tables): `466/503` scored, `37` timeouts, `0` parse errors (`33.79% → 41.53%`). `†` Content Faithfulness (`141,322` rules) stopped early on Python `re.findall` backtracking; two independent slices converged at `~71.0%` non-empty.*
+*Notes: `Tables` scores **all `503/503` rows** (`0` timeouts, `0` dropped, `0` parse/scorer errors) after fixing the `__RAW_TBL_0__` placeholder and timeout-accounting bugs in [bench/run_parsebench_v1.py](bench/run_parsebench_v1.py). (At an `8s` cap with `36` timeouts counted as `0.0`: `38.50%`; retrying all `36` at `600s` recovered **`36/36`** → **`42.98%`**, `48.05%` struct, `48.48%` non-empty.) `†` Content Faithfulness (`141,322` rules) stopped early on Python `re.findall` backtracking; two independent slices converged at `~71.0%` non-empty.*
 
 ---
 
 ### 5. `opendataloader-bench` (200 PDFs, 16-Engine Comparison)
 
-> *Evaluated with the exact official `evaluator.py` (`NID` on 200 docs, `TEDS` on 42 docs, `MHS` on 107 docs) from `opendataloader-project/opendataloader-bench` (Apache-2.0). Layout heuristics were developed and iterated alongside this 200-PDF corpus with no document-specific special cases; see **`ParseBench v1` above** for out-of-sample results across 1,010 separate PDFs. Raw proof: [odl_v041_evaluation.json](bench/evidence/odl_v041_evaluation.json) & [odl_v041_evaluation.csv](bench/evidence/odl_v041_evaluation.csv).*
+> *Evaluated with the exact official `evaluator.py` (`NID` on 200 docs, `TEDS` on 42 docs, `MHS` on 107 docs) from `opendataloader-project/opendataloader-bench` (Apache-2.0). Layout heuristics were developed and iterated alongside this 200-PDF corpus with no document-specific special cases; see **`ParseBench v1` above** for out-of-sample results across 1,010 separate PDFs. Raw proof: [odl_v042_evaluation.json](bench/evidence/odl_v042_evaluation.json) & [odl_v042_evaluation.csv](bench/evidence/odl_v042_evaluation.csv).*
 
 ![opendataloader-bench 200 PDFs Overall Accuracy](docs/assets/leaderboard_overall.png)
 
@@ -232,7 +232,7 @@ Evaluated with `run-llama/ParseBench`'s unmodified deterministic evaluators (`TE
 | 2 | `nutrient` *(Commercial)* | Commercial SDK | `0.8851` | `0.9250` | `0.7081` | `0.8190` | `1.67s` | `0.0083` |
 | 3 | `docling` | ML (Multi-GB) | `0.8817` | `0.8984` | `0.8871` | `0.8240` | `152.44s` | `0.7622` |
 | 4 | `opendataloader-hybrid-hydrogen` | ML / Hybrid | `0.8768` | `0.9260` | `0.7958` | `0.7685` | `1,013.58s` | `5.0679` |
-| **5** | **`bloodread v0.4.1` (cold)** | **Lightweight (`703.5 KB`, 0 deps)** | **`0.8609`** | **`0.9090`** | **`0.7429`** | **`0.7705`** | **`0.789s`** | **`0.0039`** |
+| **5** | **`bloodread v0.4.2` (cold)** | **Lightweight (`704.5 KB`, 0 deps)** | **`0.8609`** | **`0.9090`** | **`0.7429`** | **`0.7705`** | **`0.499s`** | **`0.0025`** |
 | 6 | `marker` | ML (Multi-GB) | `0.8608` | `0.8897` | `0.8076` | `0.7956` | `10,786.44s` | `53.9322` |
 | 7 | `opendataloader-hybrid-helium` | ML / Hybrid | `0.8451` | `0.8789` | `0.8068` | `0.7549` | `1,724.00s` | `8.6200` |
 | 8 | `unstructured-hires` | ML | `0.8414` | `0.9038` | `0.5883` | `0.7486` | `601.62s` | `3.0081` |
@@ -245,7 +245,7 @@ Evaluated with `run-llama/ParseBench`'s unmodified deterministic evaluators (`TE
 | 15 | `markitdown` | Lightweight | `0.5885` | `0.8437` | `0.2729` | `0.0000` | `22.79s` | `0.1140` |
 | 16 | `liteparse` | Lightweight | `0.5756` | `0.8660` | `0.0000` | `0.0000` | `212.12s` | `1.0606` |
 
-- **`#5 / 16` overall (`0.860897` vs `#6` `marker` `0.860836` — effectively tied at `+0.00006` with a tiny fraction of the size and runtime), `#4 / 16` on `NID` (`0.9090`), `#1 / 16` on speed (`0.789s` cold CLI), and `#1` among lightweight zero-ML engines on this benchmark.**
+- **`#5 / 16` overall (`0.860897` vs `#6` `marker` `0.860836` — effectively tied at `+0.00006` with a tiny fraction of the size and runtime), `#4 / 16` on `NID` (`0.9090`), `#1 / 16` on speed (`0.499s` cold CLI), and `#1` among lightweight zero-ML engines on this benchmark.**
 - Adjacent leaderboard snapshots (`ParseBench v1` 158 rows, `ParseBench v2` 69 rows, `ExtractBench` 76 rows, `RD-TableBench`) live in [bench/extra_leaderboards.json](bench/extra_leaderboards.json), with scope notes in [bench/extra_benchmarks.json](bench/extra_benchmarks.json).
 
 ---
@@ -265,7 +265,7 @@ Evaluated with `run-llama/ParseBench`'s unmodified deterministic evaluators (`TE
 | **Encrypted PDFs** *(RC4 / AES, incl. empty password)* | Flagged `encrypted` (`confidence: 0`) + `stderr` warning; decryption not built in |
 | **Unmapped Type0 / CJK fonts** *(no `/ToUnicode`)* | Flagged `unmapped_font` + `garbled_cmap` (`confidence ≤ 25`) + `stderr` warning |
 | **Unsupported stream filters** | Flagged `unsupported_filter` (`confidence: 10`) + `stderr` warning *(supports `Flate`, `ASCII85`, `ASCIIHex`, `LZW`, chained arrays)* |
-| **Sparse XLSX caps** | Sparse column projection; capped at `1,024` cols / `200,000` cells (flagged `truncated`, `confidence: 70`) |
+| **Sparse XLSX caps** | Preserves leading & interior empty gaps `≤ 16` cols; collapses jumps `> 16` (flagged `truncated`, `confidence: 70`); capped at `1,024` cols / `200,000` cells |
 | **Non-digital content** | No bundled OCR, chart-to-data VLM, or schema extraction |
 
 ---
@@ -309,7 +309,8 @@ python bench/generate_charts.py
 
 | Version | Highlights | Key Verified Metrics |
 |---|---|---|
-| **`v0.4.1`** | **Audit hardening: `ASCII85Decode` + `LZWDecode` + chained `/Filter` arrays (ReportLab), loud `stderr` warnings & flags, sparse XLSX `XFD` cap** | **`31/31` tests, `440.8 / 703.5 KB` native, `120.0 KB` gz Wasm, `ParseBench v1` Tables `41.53%`, `0.8609` ODL** |
+| **`v0.4.2`** | **XLSX spacer/leading empty cols (`≤ 16`), Python/Rust/Go/Node fatal-flag errors on `read_markdown`, `503/503` zero-timeout `ParseBench v1` Tables** | **`33/33` tests, `441.4 / 704.5 KB` native, `120.2 KB` gz Wasm, `9.09 / 9.29 MB` RSS, `42.98%` Tables (`503/503`), `0.8609` ODL (`0.499s`)** |
+| `v0.4.1` | Audit hardening: `ASCII85Decode` + `LZWDecode` + chained `/Filter` arrays (ReportLab), loud `stderr` warnings & flags, sparse XLSX `XFD` cap | `31/31` tests, `440.8 / 703.5 KB` native, `120.0 KB` gz Wasm, `0.8609` ODL |
 | `v0.4.0` | 100% per-block JSON `bbox` (`2,916/2,916`), italic detection + opt-in `--styles` | `0.860897`, peak RSS `8.77 / 8.90 MB`, Formatting `18.30% → 23.82%` |
 | `v0.3.0` | Universal `colspan`/`rowspan` HTML tables, bindings, CI/CD, 1,220-PDF & 114-file suites | `0.860897`, `0.666s` cold CLI, `113/114` multi-format |
 | `v0.2.2` | `any_out` fast-check before `/CropBox` clone, short-label space restoration | LLaMA allocs `-8.7%`, `0.8606` |

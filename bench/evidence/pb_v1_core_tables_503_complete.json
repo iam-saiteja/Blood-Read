@@ -1,0 +1,390 @@
+{
+  "version": "0.4.2",
+  "base_8s": {
+    "total_rows": 503,
+    "scored_all": 503,
+    "scored_without_timeouts": 467,
+    "table_timeout_s": 8,
+    "parse_errors": 0,
+    "likely_scanned_lt20chars": 57,
+    "no_table_predicted": 89,
+    "scorer_timeouts": 36,
+    "scorer_errors": 0,
+    "teds_all_pct": 38.5,
+    "teds_struct_all_pct": 43.12,
+    "teds_scored_only_pct": 41.47,
+    "teds_struct_scored_only_pct": 46.45,
+    "teds_non_empty_pct": 43.42,
+    "teds_struct_non_empty_pct": 48.63,
+    "timed_out_pdfs": [
+      "docs/table/20250401_Axos_Bank_SFR_Correspondent_Rate_Sheet_page1.pdf",
+      "docs/table/BRWS-134565917_page1121.pdf",
+      "docs/table/BRWS-134565917_page1123.pdf",
+      "docs/table/BRWS-134565917_page1171.pdf",
+      "docs/table/BRWS-134565917_page834.pdf",
+      "docs/table/BRWS-134565917_page835.pdf",
+      "docs/table/BRWS-134565917_page839.pdf",
+      "docs/table/BRWS-134565917_page841.pdf",
+      "docs/table/BRWS-134565917_page877.pdf",
+      "docs/table/BRWS-134565917_page987.pdf",
+      "docs/table/BRWS-134565917_page990.pdf",
+      "docs/table/FBLB-134215544_page19.pdf",
+      "docs/table/FBLB-134215544_page84.pdf",
+      "docs/table/LTCprodkitLincolnStateAvailabilty0216_page1.pdf",
+      "docs/table/SERFF_CA_random_pages 1_page115.pdf",
+      "docs/table/SERFF_CA_random_pages 1_page1377.pdf",
+      "docs/table/SERFF_CA_random_pages 1_page1724.pdf",
+      "docs/table/SERFF_CA_random_pages 1_page1870.pdf",
+      "docs/table/SERFF_CA_random_pages 1_page2069.pdf",
+      "docs/table/SERFF_CA_random_pages 1_page2104.pdf",
+      "docs/table/SERFF_CA_random_pages 1_page46.pdf",
+      "docs/table/SERFF_TX_random_pages 1_page1056.pdf",
+      "docs/table/SERFF_TX_random_pages 1_page1057.pdf",
+      "docs/table/SERFF_TX_random_pages 1_page1072.pdf",
+      "docs/table/SERFF_TX_random_pages 1_page1075.pdf",
+      "docs/table/SERFF_TX_random_pages 1_page563.pdf",
+      "docs/table/SERFF_TX_random_pages 1_page568.pdf",
+      "docs/table/SERFF_TX_random_pages 1_page810.pdf",
+      "docs/table/bls-Feb-2026_page14.pdf",
+      "docs/table/bls-Feb-2026_page15.pdf",
+      "docs/table/llama_page18.pdf",
+      "docs/table/p29_page1.pdf",
+      "docs/table/sample_page_16_page1.pdf",
+      "docs/table/synthetic_duplicate_tables_page1.pdf",
+      "docs/table/tabular_2_page2.pdf",
+      "docs/table/test_page1.pdf"
+    ]
+  },
+  "retries_final": [
+    [
+      "docs/table/20250401_Axos_Bank_SFR_Correspondent_Rate_Sheet_page1.pdf",
+      "ok",
+      0.23729407665481178,
+      0.26076707154113904,
+      576,
+      495,
+      14.119961824000029
+    ],
+    [
+      "docs/table/BRWS-134565917_page1121.pdf",
+      "ok",
+      0.9753086419753086,
+      0.9753086419753086,
+      672,
+      676,
+      17.84903348399996
+    ],
+    [
+      "docs/table/BRWS-134565917_page1123.pdf",
+      "ok",
+      0.883002028397566,
+      0.9878296146044626,
+      1835,
+      1845,
+      112.71180342400001
+    ],
+    [
+      "docs/table/BRWS-134565917_page1171.pdf",
+      "ok",
+      0.040120663650075404,
+      0.040120663650075404,
+      606,
+      605,
+      15.605163066000046
+    ],
+    [
+      "docs/table/BRWS-134565917_page834.pdf",
+      "ok",
+      0.9795913440134791,
+      0.9882468168462292,
+      910,
+      918,
+      46.27224804699995
+    ],
+    [
+      "docs/table/BRWS-134565917_page835.pdf",
+      "ok",
+      0.04280303030303032,
+      0.04318181818181819,
+      561,
+      605,
+      14.930900417999965
+    ],
+    [
+      "docs/table/BRWS-134565917_page839.pdf",
+      "ok",
+      0.9945472544838295,
+      0.9985905567300916,
+      1299,
+      1298,
+      73.481238022
+    ],
+    [
+      "docs/table/BRWS-134565917_page841.pdf",
+      "ok",
+      0.8240945978515035,
+      0.874203144921377,
+      1912,
+      2205,
+      189.55488787499996
+    ],
+    [
+      "docs/table/BRWS-134565917_page877.pdf",
+      "ok",
+      0.7956502997866819,
+      0.8831323061343234,
+      2110,
+      2112,
+      177.96793750799998
+    ],
+    [
+      "docs/table/BRWS-134565917_page987.pdf",
+      "ok",
+      0.43116634799235176,
+      0.43116634799235176,
+      946,
+      987,
+      43.356481877999954
+    ],
+    [
+      "docs/table/BRWS-134565917_page990.pdf",
+      "ok",
+      0.43127147766323026,
+      0.43127147766323026,
+      502,
+      523,
+      12.055689132999987
+    ],
+    [
+      "docs/table/FBLB-134215544_page19.pdf",
+      "ok",
+      0.9656786271450858,
+      0.9656786271450858,
+      569,
+      576,
+      16.705880488999924
+    ],
+    [
+      "docs/table/FBLB-134215544_page84.pdf",
+      "ok",
+      0.9596899224806201,
+      0.9596899224806201,
+      569,
+      578,
+      15.267416062000052
+    ],
+    [
+      "docs/table/LTCprodkitLincolnStateAvailabilty0216_page1.pdf",
+      "ok",
+      0.36010292365625185,
+      0.8423855165069223,
+      920,
+      842,
+      24.507098524999947
+    ],
+    [
+      "docs/table/SERFF_CA_random_pages 1_page115.pdf",
+      "ok",
+      0.9531641604010025,
+      0.9531641604010025,
+      533,
+      533,
+      12.575826559000006
+    ],
+    [
+      "docs/table/SERFF_CA_random_pages 1_page1377.pdf",
+      "ok",
+      0.726530612244898,
+      0.7605442176870748,
+      632,
+      691,
+      16.863221043000067
+    ],
+    [
+      "docs/table/SERFF_CA_random_pages 1_page1724.pdf",
+      "ok",
+      0.24665027881108292,
+      0.38107202680067,
+      541,
+      820,
+      18.060048359000007
+    ],
+    [
+      "docs/table/SERFF_CA_random_pages 1_page1870.pdf",
+      "ok",
+      0.9959498359401735,
+      0.9959498359401735,
+      877,
+      875,
+      37.659434533999956
+    ],
+    [
+      "docs/table/SERFF_CA_random_pages 1_page2069.pdf",
+      "ok",
+      0.9956709956709957,
+      0.9956709956709957,
+      818,
+      816,
+      33.321158921999995
+    ],
+    [
+      "docs/table/SERFF_CA_random_pages 1_page2104.pdf",
+      "ok",
+      0.9753086419753086,
+      0.9753086419753086,
+      1004,
+      991,
+      48.266325417000076
+    ],
+    [
+      "docs/table/SERFF_CA_random_pages 1_page46.pdf",
+      "ok",
+      0.028046811945117028,
+      0.028046811945117028,
+      659,
+      644,
+      19.690679907999993
+    ],
+    [
+      "docs/table/SERFF_TX_random_pages 1_page1056.pdf",
+      "ok",
+      0.12878132915646945,
+      0.17197457215776538,
+      247,
+      1821,
+      30.01748370100006
+    ],
+    [
+      "docs/table/SERFF_TX_random_pages 1_page1057.pdf",
+      "ok",
+      0.6889203880313842,
+      0.7921387040700114,
+      492,
+      630,
+      15.297338214999968
+    ],
+    [
+      "docs/table/SERFF_TX_random_pages 1_page1072.pdf",
+      "ok",
+      0.8439922480620154,
+      0.9738372093023255,
+      993,
+      964,
+      45.562435927000024
+    ],
+    [
+      "docs/table/SERFF_TX_random_pages 1_page1075.pdf",
+      "ok",
+      0.9251290877796902,
+      0.9733218588640276,
+      1119,
+      1094,
+      55.405023527000026
+    ],
+    [
+      "docs/table/SERFF_TX_random_pages 1_page563.pdf",
+      "ok",
+      0.5956833095519857,
+      0.7745327102803738,
+      644,
+      793,
+      23.118149657999993
+    ],
+    [
+      "docs/table/SERFF_TX_random_pages 1_page568.pdf",
+      "ok",
+      0.5939589776952982,
+      0.7768240343347639,
+      864,
+      1080,
+      42.787793995000015
+    ],
+    [
+      "docs/table/SERFF_TX_random_pages 1_page810.pdf",
+      "ok",
+      0.5274665868793905,
+      0.8242431234557218,
+      685,
+      618,
+      21.748095083000067
+    ],
+    [
+      "docs/table/bls-Feb-2026_page14.pdf",
+      "ok",
+      0.16077170418006426,
+      0.16077170418006426,
+      518,
+      563,
+      14.21077865999996
+    ],
+    [
+      "docs/table/bls-Feb-2026_page15.pdf",
+      "ok",
+      0.1314623338257016,
+      0.1314623338257016,
+      550,
+      613,
+      15.541847867000001
+    ],
+    [
+      "docs/table/llama_page18.pdf",
+      "ok",
+      0.47946603755303097,
+      0.5693848354792561,
+      391,
+      634,
+      13.64783050899996
+    ],
+    [
+      "docs/table/p29_page1.pdf",
+      "ok",
+      0.906094448969476,
+      0.9947301809827,
+      3256,
+      3267,
+      396.774228863
+    ],
+    [
+      "docs/table/sample_page_16_page1.pdf",
+      "ok",
+      0.9937163707428257,
+      0.9992461364493027,
+      2545,
+      2544,
+      267.873637295
+    ],
+    [
+      "docs/table/synthetic_duplicate_tables_page1.pdf",
+      "ok",
+      0.3277640550910241,
+      0.3359678110274769,
+      569,
+      492,
+      12.01054408099992
+    ],
+    [
+      "docs/table/tabular_2_page2.pdf",
+      "ok",
+      0.9525514105369915,
+      0.9656862745098039,
+      563,
+      561,
+      15.172421572999951
+    ],
+    [
+      "docs/table/test_page1.pdf",
+      "ok",
+      0.45640247434514475,
+      0.5931986520368965,
+      997,
+      891,
+      34.182669030000056
+    ]
+  ],
+  "recovered_of_36": 36,
+  "remaining_timeouts_at_600s": 0,
+  "final_503_teds_all_pct": 42.98,
+  "final_503_teds_struct_all_pct": 48.05,
+  "final_non_empty_teds_pct": 48.48,
+  "final_non_empty_struct_pct": 54.19
+}

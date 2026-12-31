@@ -205,9 +205,9 @@ def make_footprint() -> None:
 
     # Panel 1: Size on disk (MB, log scale) — strictly measured artifacts & wheels
     size_items = [
-        ("bloodread\n(.wasm gz)", 122849 / (1024 * 1024), ACCENT),
-        ("bloodread\n(--opt z)", 451328 / (1024 * 1024), ACCENT),
-        ("bloodread\n(--opt 3)", 720432 / (1024 * 1024), ACCENT),
+        ("bloodread\n(.wasm gz)", 123136 / (1024 * 1024), ACCENT),
+        ("bloodread\n(--opt z)", 452000 / (1024 * 1024), ACCENT),
+        ("bloodread\n(--opt 3)", 721456 / (1024 * 1024), ACCENT),
         ("edgeparse\n(reported)", 15.0, BAR_DEFAULT),
         ("pdf_oxide\n(wheel)", 63.21, ACCENT2),
         ("pymupdf4llm\n(measured)", 117.99, ACCENT2),
@@ -235,8 +235,8 @@ def make_footprint() -> None:
 
     # Panel 2: Measured Peak RSS (MB)
     ram_items = [
-        ("bloodread --opt 3\n(peak / 200 PDFs)", 9.01, ACCENT),
-        ("bloodread --opt z\n(peak / 200 PDFs)", 10.00, ACCENT),
+        ("bloodread --opt 3\n(peak / 200 PDFs)", 9.09, ACCENT),
+        ("bloodread --opt z\n(peak / 200 PDFs)", 9.29, ACCENT),
         ("pdf_oxide\n(4.3 MB PDF)", 42.47, ACCENT2),
         ("markitdown\n(4.3 MB PDF)", 115.72, ACCENT2),
         ("pymupdf4llm\n(4.3 MB PDF)", 265.02, ACCENT2),
