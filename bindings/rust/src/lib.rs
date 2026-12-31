@@ -58,8 +58,11 @@ fn run_cli(
             },
         });
     }
-    if strict && FATAL_WARNINGS.iter().any(|m| stderr.contains(m)) {
-        return Err(Error { message: stderr });
+    if !stderr.is_empty() {
+        if strict && FATAL_WARNINGS.iter().any(|m| stderr.contains(m)) {
+            return Err(Error { message: stderr });
+        }
+        eprintln!("{stderr}");
     }
     String::from_utf8(output.stdout).map_err(|e| Error {
         message: format!("invalid UTF-8 output from `{bin}`: {e}"),

@@ -63,33 +63,112 @@ function createRunner(exports) {
     }
   }
 
-  function isPdfBytes(input) {
-    return (
-      input.length >= 5 &&
-      input[0] === 0x25 && // %
-      input[1] === 0x50 && // P
-      input[2] === 0x44 && // D
-      input[3] === 0x46 && // F
-      input[4] === 0x2d    // -
-    );
+  function reportFlags(ast, throwOnFatal) {
+    for (const page of ast.pages || []) {
+      const flags = page.flags || [];
+      const pNum = page.index;
+      if (flags.includes("encrypted")) {
+        const msg = `bloodread: encrypted PDF (page ${pNum}); decryption not yet supported`;
+        if (throwOnFatal) throw new Error(msg);
+        console.warn(msg);
+      }
+      if (flags.includes("unsupported_filter")) {
+        const msg = `bloodread: unsupported PDF stream filter on page ${pNum}`;
+        if (throwOnFatal) throw new Error(msg);
+        console.warn(msg);
+      }
+      if (flags.includes("unmapped_font")) {
+        console.warn(
+          `bloodread: warning: unmapped CID/Type0 font without ToUnicode on page ${pNum} (output may contain garbled glyphs)`
+        );
+      } else if (flags.includes("garbled_cmap")) {
+        console.warn(`bloodread: warning: garbled text encoding detected on page ${pNum}`);
+      }
+      if (flags.includes("truncated")) {
+        console.warn(`bloodread: warning: sheet ${pNum} truncated at safety cap`);
+      }
+    }
+  }
+
+  function escapeMdCell(s) {
+    return String(s).replace(/\|/g, "\\|").replace(/[\r\n]/g, " ");
+  }
+
+  function renderMdTable(rows) {
+    if (!rows || rows.length === 0) return "";
+    let cols = 0;
+    for (const r of rows) {
+      if (r.length > cols) cols = r.length;
+    }
+    if (cols === 0) return "";
+    let out = "";
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r];
+      out += "| ";
+      for (let c = 0; c < cols; c++) {
+        if (c > 0) out += " | ";
+        if (c < row.length) out += escapeMdCell(row[c]);
+      }
+      out += " |\n";
+      if (r === 0) {
+        out += "|" + " --- |".repeat(cols) + "\n";
+      }
+    }
+    return out;
+  }
+
+  function renderDocMd(ast) {
+    const pages = ast.pages || [];
+    let out = "";
+    let wroteAny = false;
+    for (let p = 0; p < pages.length; p++) {
+      const blocks = pages[p].blocks || [];
+      if (pages.length > 1 && blocks.length > 0) {
+        if (wroteAny) out += "\n---\n\n";
+        wroteAny = false;
+      }
+      for (let b = 0; b < blocks.length; b++) {
+        const blk = blocks[b];
+        if (wroteAny) out += "\n";
+        const kind = blk.kind;
+        const text = blk.text || "";
+        if (kind === "heading") {
+          const lvl = Math.min(6, Math.max(1, Number(blk.level) || 1));
+          out += `${"#".repeat(lvl)} ${text}\n`;
+        } else if (kind === "paragraph") {
+          out += `${text}\n`;
+        } else if (kind === "list_item") {
+          const indent = "  ".repeat(Math.max(0, Number(blk.level) || 0));
+          out += `${indent}- ${text}\n`;
+        } else if (kind === "table") {
+          if (blk.html) {
+            out += `${blk.html}\n`;
+          } else {
+            out += renderMdTable(blk.rows);
+          }
+        } else if (kind === "code") {
+          out += "```\n" + text + (text.endsWith("\n") ? "" : "\n") + "```\n";
+        } else if (kind === "quote") {
+          out += `> ${text}\n`;
+        } else {
+          out += `${text}\n`;
+        }
+        wroteAny = true;
+      }
+    }
+    return out;
   }
 
   function parseMarkdownChecked(data, filename) {
-    const input = data instanceof Uint8Array ? data : new Uint8Array(data);
-    const md = invoke(input, filename, false);
-    if (!md.trim() && isPdfBytes(input)) {
-      const ast = JSON.parse(invoke(input, filename, true));
-      for (const page of ast.pages || []) {
-        const flags = page.flags || [];
-        if (flags.includes("encrypted")) {
-          throw new Error(`bloodread: encrypted PDF (page ${page.index}); decryption not supported`);
-        }
-        if (flags.includes("unsupported_filter")) {
-          throw new Error(`bloodread: unsupported PDF stream filter on page ${page.index}`);
-        }
-      }
-    }
-    return md;
+    const ast = JSON.parse(invoke(data, filename, true));
+    reportFlags(ast, true);
+    return renderDocMd(ast);
+  }
+
+  function parseJsonChecked(data, filename) {
+    const ast = JSON.parse(invoke(data, filename, true));
+    reportFlags(ast, false);
+    return ast;
   }
 
   return {
@@ -97,7 +176,7 @@ function createRunner(exports) {
       return parseMarkdownChecked(data, filename);
     },
     parseJson(data, filename) {
-      return JSON.parse(invoke(data, filename, true));
+      return parseJsonChecked(data, filename);
     },
     parseJsonRaw(data, filename) {
       return invoke(data, filename, true);
@@ -108,7 +187,7 @@ function createRunner(exports) {
     },
     parseFileJson(filePath) {
       const buf = fs.readFileSync(filePath);
-      return JSON.parse(invoke(buf, path.basename(filePath), true));
+      return parseJsonChecked(buf, path.basename(filePath));
     },
   };
 }

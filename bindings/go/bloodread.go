@@ -42,8 +42,11 @@ func run(ctx context.Context, binary string, strict bool, args ...string) (strin
 		return "", fmt.Errorf("bloodread (%s): %w: %s", exe, err, errMsg)
 	}
 	errMsg := strings.TrimSpace(stderr.String())
-	if strict && hasFatalWarning(errMsg) {
-		return "", fmt.Errorf("bloodread (%s): %s", exe, errMsg)
+	if errMsg != "" {
+		if strict && hasFatalWarning(errMsg) {
+			return "", fmt.Errorf("bloodread (%s): %s", exe, errMsg)
+		}
+		fmt.Fprintln(os.Stderr, errMsg)
 	}
 	return stdout.String(), nil
 }

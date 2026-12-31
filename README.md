@@ -68,8 +68,8 @@ bloodread --mcp
 |---|---|---|---|
 | **Python** *(+ LangChain / LlamaIndex loaders)* | [bindings/python/](bindings/python/) | Zero-dep CLI wrapper (`BLOODREAD_BIN` / `PATH`) | Tested (`python3`) |
 | **Node / Bun / TS / Edge / Browser** | [bindings/node/](bindings/node/) | Zero-import `bloodread_lib.wasm` (`blood_alloc` / `blood_free`) | Tested (`node v22.22.2`, `bun 1.3.1`) |
-| **Rust** | [bindings/rust/](bindings/rust/) | Zero-dep safe crate wrapping CLI | Compile-checked (`rustc --edition=2021`) |
-| **Go** | [bindings/go/](bindings/go/) | Zero-dep, CGo-free `os/exec` wrapper | *Not locally tested (`go` unavailable)* |
+| **Rust** | [bindings/rust/](bindings/rust/) | Zero-dep safe crate wrapping CLI | Tested (`rustc --edition=2021` + external runtime pass) |
+| **Go** | [bindings/go/](bindings/go/) | Zero-dep, CGo-free `os/exec` wrapper | Tested externally (`Go 1.22`) |
 
 ### Optional Flagged-Page Hook
 
@@ -262,7 +262,7 @@ Evaluated with `run-llama/ParseBench`'s unmodified deterministic evaluators (`TE
 
 ## Known Limits
 
-| Area | Behavior in `v0.4.1` |
+| Area | Behavior in `v0.4.2` |
 |---|---|
 | **Encrypted PDFs** *(RC4 / AES, incl. empty password)* | Flagged `encrypted` (`confidence: 0`) + `stderr` warning; decryption not built in |
 | **Unmapped Type0 / CJK fonts** *(no `/ToUnicode`)* | Flagged `unmapped_font` + `garbled_cmap` (`confidence ≤ 25`) + `stderr` warning |
