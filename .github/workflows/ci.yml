@@ -20,7 +20,7 @@ jobs:
   check-test-build:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install Blood toolchain
         run: |
@@ -67,7 +67,7 @@ jobs:
           python3 -m py_compile examples/tier1_escalate.py bindings/python/bloodread/__init__.py
 
       - name: Smoke-test Node Wasm wrapper
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
 

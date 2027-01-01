@@ -1,6 +1,8 @@
 Package {
     name: "bloodread"
     version: "0.4.3"
+    toolchain: "0.0.26"
     entry: "bloodread.main"
+    // Exported C-ABI symbols for the freestanding wasm32-unknown library build (no imported C code).
     ffi: Ffi { symbols: ["bloodread_parse_md", "bloodread_parse_json"] }
 }
